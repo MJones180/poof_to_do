@@ -1,0 +1,35 @@
+/* Every color, font and shape in Poof. Values come from mjones.page's style.css. */
+@font-face {
+  font-family: Quicksand;
+  src: url(./fonts/quicksand.woff2) format("woff2");
+  font-weight: 500 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Roboto;
+  src: url(./fonts/roboto.woff2) format("woff2");
+  font-weight: 400 500;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --primary-1: #00B7FF;
+  --primary-2: #43AA8B;
+  --dark-1: #1D4E89;
+  --dark-2: #00364D;
+  --light-1: #F3FBFF;
+  --light-2: #FFFFFF;
+  --accent: #2079C7;
+  /* A light wash of the accent, behind everyday tasks. */
+  --tint: color-mix(in srgb, var(--accent) 13%, var(--light-2));
+
+  --heading: Quicksand, system-ui, sans-serif;
+  --body: Roboto, system-ui, sans-serif;
+
+  --radius: 32px;
+  --pill: 999px;
+  --pad: clamp(24px, 4vw, 44px);
+  --gap: clamp(36px, 6vw, 72px);
+  --ease: cubic-bezier(.2, .9, .3, 1);
+}

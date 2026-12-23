@@ -1,0 +1,117 @@
+import { expect, test as base, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
+
+let email = ''
+export let uid = ''
+const opened: BrowserContext[] = []
+// Every test gets a brand-new account, and its extra devices are closed afterwards.
+export const test = base.extend<{ account: void }>({
+  account: [
+    async ({}, use) => {
+      email = `${crypto.randomUUID()}@example.com`
+      const res = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password: 'secret123' }),
+      })
+      uid = (await res.json()).localId
+      await use()
+      await Promise.all(opened.splice(0).map((c) => c.close()))
+    },
+    { auto: true },
+  ],
+})
+
+export async function signIn(page: Page) {
+  await page.goto('/')
+  await page.getByLabel('Email').fill(email)
+  await page.getByLabel('Password').fill('secret123')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
+}
+export async function device(browser: Browser, options: BrowserContextOptions) {
+  const context = await browser.newContext(options)
+  opened.push(context)
+  const page = await context.newPage()
+  await signIn(page)
+  return page
+}
+export const daily = (page: Page) => page.getByRole('region', { name: 'Tasks', exact: true })
+export const everyday = (page: Page) => page.getByRole('region', { name: 'Every day', exact: true })
+export const texts = (page: Page) => daily(page).locator('.text')
+export async function add(page: Page, ...tasks: string[]) {
+  await daily(page).getByLabel('Add a task').click()
+  for (const t of tasks) {
+    await page.keyboard.type(t)
+    await page.keyboard.press('Enter')
+  }
+}
+export async function synced(page: Page) {
+  await expect(page.locator('.sync > span')).toHaveCount(0)
+}
+export async function drag(page: Page, name: string, onto: string) {
+  const a = (await page.getByRole('button', { name: `Reorder ${name}` }).boundingBox())!
+  const b = (await page.getByRole('button', { name: `Reorder ${onto}` }).boundingBox())!
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + 8, { steps: 3 })
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
+  // The drop target is one screen refresh behind the pointer; hands pause longer than this.
+  await page.waitForTimeout(100)
+  await page.mouse.up()
+  // dnd-kit clears the text cursor for 50 ms after a drop; no person types that soon.
+  await page.waitForTimeout(100)
+}
+export const jump = async (page: Page, when: Date) => {
+  await page.clock.setSystemTime(when)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+}
+export const inDays = (n: number) => {
+  const d = new Date()
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 9)
+}
+
+// What the server really holds, read past the security rules.
+export async function server(kind: string): Promise<Record<string, any>[]> {
+  const out: Record<string, any>[] = []
+  let token = ''
+  do {
+    const res = await fetch(
+      `http://127.0.0.1:8080/v1/projects/demo-poof/databases/(default)/documents/users/${uid}/${kind}?pageSize=300&pageToken=${token}`,
+      { headers: { Authorization: 'Bearer owner' } },
+    )
+    if (!res.ok) throw new Error(await res.text())
+    const body = await res.json()
+    for (const d of body.documents ?? []) {
+      const fields = Object.entries<any>(d.fields).map(([k, v]) => [k, v.stringValue ?? Number(v.integerValue ?? v.doubleValue)])
+      out.push({ id: d.name.split('/').pop(), ...Object.fromEntries(fields) })
+      const added = out.at(-1)!
+      added.text ??= added.movedText
+      if (added.text === undefined) delete added.text
+    }
+    token = body.nextPageToken ?? ''
+  } while (token)
+  return out
+}
+export const everywhere = async () => [...(await server('dailyTasks')), ...(await server('collectionTasks'))]
+export const editEveryday = (page: Page) => page.getByRole('button', { name: 'Edit everyday tasks' }).click()
+export const closeSheet = async (page: Page) => {
+  await page.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+export async function addEveryday(page: Page, ...tasks: string[]) {
+  await editEveryday(page)
+  for (const t of tasks) {
+    await page.getByLabel('Add an everyday task').fill(t)
+    await page.keyboard.press('Enter')
+    await expect(page.locator('.repeating .text').getByText(`${t.trim()}.`, { exact: true })).toBeVisible()
+  }
+  await closeSheet(page)
+}
+export async function openTomorrow(page: Page) {
+  await page.evaluate(() => {
+    const d = new Date()
+    d.setDate(d.getDate() + 1)
+    location.hash = `#/day/${d.toLocaleDateString('en-CA')}`
+  })
+  await expect(page.getByRole('heading', { name: 'Tomorrow', level: 1 })).toBeVisible()
+}

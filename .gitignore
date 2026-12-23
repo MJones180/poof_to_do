@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-emulator
+test-results
+playwright-report
+.env.local
+.firebase
+*.log
+.DS_Store

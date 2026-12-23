@@ -1,0 +1,258 @@
+import { signOut as authSignOut } from 'firebase/auth'
+import {
+  clearIndexedDbPersistence,
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  setDoc,
+  terminate,
+  updateDoc,
+  waitForPendingWrites,
+  writeBatch,
+  type DocumentData,
+} from 'firebase/firestore'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { auth, db } from './firebase'
+import {
+  nextOrder,
+  withPeriod,
+  type Collection,
+  type CollectionTask,
+  type DailyTask,
+  type Dismissal,
+  type EverydayTask,
+  type Ordered,
+} from './logic'
+
+const EMPTY = {
+  dailyTasks: [] as DailyTask[],
+  everydayTasks: [] as EverydayTask[],
+  everydayDismissals: [] as Dismissal[],
+  collections: [] as Collection[],
+  collectionTasks: [] as CollectionTask[],
+}
+export type Data = typeof EMPTY
+type Kind = keyof Data
+export type OrderedKind = Exclude<Kind, 'everydayDismissals'>
+
+const col = (kind: Kind) => collection(db, 'users', auth.currentUser!.uid, kind)
+const ref = (kind: Kind, id: string) => doc(col(kind), id)
+
+// ---- Reading ----
+
+// movedText is a spare copy of the words, written by a move (see moveTasks). It only
+// matters if the task was deleted elsewhere and the move brought it back.
+function read(id: string, { movedText, ...fields }: DocumentData) {
+  const text = fields.text ?? movedText
+  return { ...fields, id, ...(text === undefined ? {} : { text: withPeriod(text) }) }
+}
+
+export function useData(uid: string) {
+  const [data, setData] = useState<Partial<Data>>({})
+  const [denied, setDenied] = useState(false)
+  useEffect(() => {
+    setData({})
+    setDenied(false)
+    watchPending()
+    const stops = (Object.keys(EMPTY) as Kind[]).map((kind) =>
+      onSnapshot(
+        collection(db, 'users', uid, kind),
+        (snap) => {
+          const docs = snap.docs.map((d) => read(d.id, d.data()))
+          setData((old) => ({ ...old, [kind]: docs }))
+        },
+        (error) => {
+          console.error(error)
+          if (error.code === 'permission-denied') setDenied(true)
+        },
+      ),
+    )
+    return () => stops.forEach((stop) => stop())
+  }, [uid])
+  const ready = (Object.keys(EMPTY) as Kind[]).every((kind) => data[kind])
+  return { data: { ...EMPTY, ...data }, ready, denied }
+}
+
+// ---- Sync status ----
+
+let pending = false
+let failed = 0
+let ticket = 0
+const listeners = new Set<() => void>()
+const notify = () => listeners.forEach((l) => l())
+const subscribe = (l: () => void) => {
+  listeners.add(l)
+  return () => void listeners.delete(l)
+}
+export const usePending = () => useSyncExternalStore(subscribe, () => pending)
+export const useFailedWrites = () => useSyncExternalStore(subscribe, () => failed)
+
+// Also covers changes left over from an earlier offline session.
+function watchPending() {
+  const mine = ++ticket
+  pending = true
+  notify()
+  waitForPendingWrites(db).then(
+    () => {
+      if (mine !== ticket) return
+      pending = false
+      notify()
+    },
+    () => {},
+  )
+}
+
+// ---- Writing ----
+// Writes hit the local cache at once. Their promises only resolve when the
+// server confirms, so nothing here waits for them.
+
+function send(write: Promise<void>) {
+  write.catch((error) => {
+    console.error(error)
+    // not-found: the item was already deleted or moved on another device.
+    if (error.code === 'not-found') return
+    failed++
+    notify()
+  })
+  watchPending()
+}
+
+export function addDaily(text: string, indent: number, date: string, list: Ordered[]) {
+  send(setDoc(doc(col('dailyTasks')), { text: withPeriod(text), indent, date, order: nextOrder(list) }))
+}
+
+export function addEveryday(text: string, indent: number, list: Ordered[]) {
+  send(setDoc(doc(col('everydayTasks')), { text: withPeriod(text), indent, order: nextOrder(list) }))
+}
+
+export function setEverydayDays(id: string, days: number[]) {
+  send(updateDoc(ref('everydayTasks', id), { days }))
+}
+
+export function addCollectionTask(text: string, indent: number, collectionId: string, list: Ordered[]) {
+  send(setDoc(doc(col('collectionTasks')), { text: withPeriod(text), indent, collectionId, order: nextOrder(list) }))
+}
+
+export function addCollection(name: string, list: Ordered[]) {
+  send(setDoc(doc(col('collections')), { name, order: nextOrder(list) }))
+}
+
+export function renameCollection(id: string, name: string) {
+  send(updateDoc(ref('collections', id), { name }))
+}
+
+export function saveOrder(kind: OrderedKind, changes: Ordered[]) {
+  if (!changes.length) return
+  const batch = writeBatch(db)
+  changes.forEach(({ id, order }) => batch.update(ref(kind, id), { order }))
+  send(batch.commit())
+}
+
+export type Target = { date: string } | { collectionId: string }
+
+// A task has the same ID wherever it lives. Putting it somewhere always writes the
+// whole task there and clears the other place, in one atomic write. So whatever
+// order offline devices sync in, a moved task is never lost and never doubled.
+function place(tasks: (DailyTask | CollectionTask)[]) {
+  const batch = writeBatch(db)
+  for (const { id, ...fields } of tasks) {
+    const [to, other] =
+      'date' in fields ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
+    batch.set(ref(to, id), fields)
+    batch.delete(ref(other, id))
+  }
+  send(batch.commit())
+}
+
+// Moves a task and what's nested under it, keeping their shape.
+export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target, list: Ordered[]) {
+  const order = nextOrder(list)
+  const level = tasks[0]?.indent ?? 0
+  const moved = tasks.map((task, i) => ({ task, fields: { ...target, indent: (task.indent ?? 0) - level, order: order + i } }))
+  // Firestore allows 500 writes at once, and each task takes two.
+  for (let i = 0; i < moved.length; i += 200) {
+    const batch = writeBatch(db)
+    for (const { task, fields } of moved.slice(i, i + 200)) {
+      const from = 'date' in task ? 'dailyTasks' : 'collectionTasks'
+      const to = 'date' in target ? 'dailyTasks' : 'collectionTasks'
+      // Staying in the same place, leave the words alone: another device may have edited them.
+      if (from === to) batch.set(ref(to, task.id), { ...fields, movedText: task.text }, { merge: true })
+      else batch.set(ref(to, task.id), { ...fields, text: task.text })
+      batch.delete(ref(to === 'dailyTasks' ? 'collectionTasks' : 'dailyTasks', task.id))
+    }
+    send(batch.commit())
+  }
+}
+
+// Changes only the words, so it can't undo a move or reorder made elsewhere.
+export function editTask(task: DailyTask | CollectionTask, text: string) {
+  const [here, there] =
+    'date' in task ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
+  const change = { text: withPeriod(text) }
+  send(
+    updateDoc(ref(here, task.id), change).catch((error) => {
+      // Moved on another device in the meantime: follow it there.
+      if (error.code !== 'not-found') throw error
+      return updateDoc(ref(there, task.id), change)
+    }),
+  )
+}
+
+export function editEveryday(id: string, text: string) {
+  send(updateDoc(ref('everydayTasks', id), { text: withPeriod(text) }))
+}
+
+// Shifts a task and what's nested under it one level in or out.
+export function shiftIndent(kind: OrderedKind, tasks: Ordered[], by: 1 | -1) {
+  if (!tasks.length || (tasks[0]!.indent ?? 0) + by < 0) return
+  const batch = writeBatch(db)
+  tasks.forEach((t) => batch.update(ref(kind, t.id), { indent: (t.indent ?? 0) + by }))
+  send(batch.commit())
+}
+
+// Deletes return a function that undoes them.
+
+export function deleteTask(task: DailyTask | CollectionTask) {
+  send(deleteDoc(ref('date' in task ? 'dailyTasks' : 'collectionTasks', task.id)))
+  return () => place([task])
+}
+
+export function removeEveryday({ id, ...fields }: EverydayTask) {
+  send(deleteDoc(ref('everydayTasks', id)))
+  return () => send(setDoc(ref('everydayTasks', id), fields))
+}
+
+export function dismissEveryday(everydayTaskId: string, date: string) {
+  const target = ref('everydayDismissals', `${date}_${everydayTaskId}`)
+  send(setDoc(target, { everydayTaskId, date }))
+  return () => send(deleteDoc(target))
+}
+
+export function clearDismissals(stale: Dismissal[]) {
+  stale.forEach((d) => send(deleteDoc(ref('everydayDismissals', d.id))))
+}
+
+export function deleteCollection(id: string, tasks: CollectionTask[]) {
+  const refs = [...tasks.map((t) => ref('collectionTasks', t.id)), ref('collections', id)]
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = writeBatch(db)
+    refs.slice(i, i + 400).forEach((r) => batch.delete(r))
+    send(batch.commit())
+  }
+}
+
+// Wipes this device's copy too, unless it holds changes that haven't synced yet.
+export async function signOut() {
+  // Ask again rather than trust the indicator: another tab may have made changes.
+  const synced = await Promise.race([
+    waitForPendingWrites(db).then(() => navigator.onLine),
+    new Promise<boolean>((resolve) => setTimeout(resolve, 1500, false)),
+  ])
+  await authSignOut(auth)
+  if (synced) {
+    await terminate(db)
+    await clearIndexedDbPersistence(db).catch(() => {})
+  }
+  location.reload()
+}
