@@ -19,11 +19,13 @@ import {
   test,
   texts,
   uid,
+  del,
+  openMove,
 } from './helpers'
 
 const offline = (page: Page, value: boolean) => page.context().setOffline(value)
 const moveTo = async (page: Page, task: string, place: string) => {
-  await page.getByRole('button', { name: `Move to: ${task}` }).click()
+  await openMove(page, `${task}`)
   await page.getByRole('dialog').getByRole('button', { name: place, exact: true }).click()
 }
 const names = async () => (await everywhere()).map((t) => t.text.replace(/\.$/, '')).sort()
@@ -35,7 +37,8 @@ async function addCollection(page: Page, name: string) {
   await page.getByRole('link', { name: 'Days' }).click()
 }
 
-test('a double tap deletes only one task, and each deletion has its own Undo', async ({ page }) => {
+test('a double tap deletes only one task, and each deletion has its own Undo', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'phones swipe instead')
   await signIn(page)
   await add(page, 'one', 'two', 'three', 'four')
   await expect(texts(page)).toHaveCount(4)
@@ -44,7 +47,7 @@ test('a double tap deletes only one task, and each deletion has its own Undo', a
   await page.mouse.dblclick(box.x + 22, box.y + 22, { delay: 20 })
   await page.waitForTimeout(300)
   await expect(texts(page)).toHaveText(['two.', 'three.', 'four.'])
-  await page.getByRole('button', { name: 'Delete: three' }).click()
+  await del(page, 'three')
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(2)
   await page.getByRole('button', { name: 'Undo' }).first().click()
   await page.getByRole('button', { name: 'Undo' }).click()
@@ -66,7 +69,7 @@ for (const first of ['a', 'b'] as const) {
     await moveTo(b, 'both-move', 'Ideas')
     await moveTo(a, 'day-or-list', 'Tomorrow')
     await moveTo(b, 'day-or-list', 'Books')
-    await a.getByRole('button', { name: 'Delete: delete-vs-move' }).click()
+    await del(a, 'delete-vs-move')
     await moveTo(b, 'delete-vs-move', 'Ideas')
     await a.waitForTimeout(400)
     await drag(a, 'bystander', 'reordered')
@@ -101,7 +104,7 @@ test('offline edits and moves of the same task both survive', async ({ browser, 
     await a.getByLabel('Edit task').fill(`${t} edited`)
     await a.keyboard.press('Enter')
   }
-  await a.getByRole('button', { name: 'Delete: moved-after-delete' }).click()
+  await del(a, 'moved-after-delete')
   await moveTo(b, 'stay-kind', 'Tomorrow')
   await moveTo(b, 'change-kind', 'Books')
   await moveTo(b, 'moved-after-delete', 'Tomorrow')
@@ -121,7 +124,7 @@ test('a move brings back a task deleted elsewhere, words included', async ({ bro
   await expect(texts(b)).toHaveCount(1)
   await offline(b, true)
   await moveTo(b, 'keep me', 'Tomorrow')
-  await a.getByRole('button', { name: 'Delete: keep me' }).click()
+  await del(a, 'keep me')
   await synced(a)
   await offline(b, false)
   await expect(b.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
@@ -321,12 +324,18 @@ for (let n = 1; n <= SEEDS; n++) {
           await expect(texts(page).getByText(text, { exact: true })).toHaveCount(0)
           const left = await texts(page).allTextContents()
           for (const t of shown.filter((t) => !left.includes(t))) movedBy.set(t, (movedBy.get(t) ?? new Set()).add(who))
+          const said = await page.locator('.toast').last().textContent()
+          const count = Number(/Moved (\d+) tasks/.exec(said ?? '')?.[1] ?? 1)
+          if (count > shown.length - left.length) for (const t of added) movedBy.set(t, (movedBy.get(t) ?? new Set()).add(who))
           log.push(`${who} moved ${text} to ${to}`)
         }
       } else if (roll < 89) {
         const way = rand(3) ? 'Indent' : 'Outdent'
         await press(page, `${way}: ${text}`)
         log.push(`${who} ${way} ${text}`)
+      } else if (roll < 91) {
+        const did = (await press(page, `Hide nested: ${text}`)) || (await press(page, `Show nested: ${text}`))
+        if (did) log.push(`${who} folded ${text}`)
       } else if (roll < 94) {
         await page.getByRole('button', { name: `Reorder ${text}`, exact: true }).focus()
         for (const key of ['Space', rand(2) ? 'ArrowUp' : 'ArrowDown', 'Space']) {
@@ -359,6 +368,14 @@ for (let n = 1; n <= SEEDS; n++) {
       })
       await expect(p.locator('.sync > span')).toHaveCount(0, { timeout: 30_000 })
     }
+    // Bring out everything that's folded, so the lists can be compared in full.
+    for (;;) {
+      const folded = devices[0]!.getByRole('button', { name: /^Show nested/ })
+      const n = await folded.count()
+      if (!n) break
+      await folded.first().click()
+      await expect(folded).not.toHaveCount(n)
+    }
     const history = () => log.join('\n')
     const found = await everywhere()
     const count = (text: string) => found.filter((t) => t.text === text).length
@@ -378,7 +395,7 @@ for (let n = 1; n <= SEEDS; n++) {
     for (const t of found)
       expect(
         Object.keys(t)
-          .filter((k) => k !== 'movedText')
+          .filter((k) => !['movedText', 'folded'].includes(k))
           .sort(),
       ).toEqual(['id', 'indent', 'order', 'text', 'date' in t ? 'date' : 'collectionId'].sort())
     expect((await server('everydayTasks')).map((t) => t.text).sort()).toEqual(['stretch.', 'water.'])

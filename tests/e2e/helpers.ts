@@ -1,4 +1,12 @@
-import { expect, test as base, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test'
+import {
+  expect,
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from '@playwright/test'
 
 let email = ''
 export let uid = ''
@@ -82,7 +90,12 @@ export async function server(kind: string): Promise<Record<string, any>[]> {
     if (!res.ok) throw new Error(await res.text())
     const body = await res.json()
     for (const d of body.documents ?? []) {
-      const fields = Object.entries<any>(d.fields).map(([k, v]) => [k, v.stringValue ?? Number(v.integerValue ?? v.doubleValue)])
+      const fields = Object.entries<any>(d.fields).map(([k, v]) => [
+        k,
+        v.arrayValue
+          ? (v.arrayValue.values ?? []).map((x: any) => x.stringValue ?? Number(x.integerValue))
+          : (v.stringValue ?? Number(v.integerValue ?? v.doubleValue)),
+      ])
       out.push({ id: d.name.split('/').pop(), ...Object.fromEntries(fields) })
       const added = out.at(-1)!
       added.text ??= added.movedText
@@ -114,4 +127,43 @@ export async function openTomorrow(page: Page) {
     location.hash = `#/day/${d.toLocaleDateString('en-CA')}`
   })
   await expect(page.getByRole('heading', { name: 'Tomorrow', level: 1 })).toBeVisible()
+}
+
+// Slides a row by touch, the way a finger does.
+export async function swipe(row: Locator, dx: number) {
+  await row.evaluate((el, dx) => {
+    const from = el.getBoundingClientRect()
+    const target = el.querySelector('.text')!
+    const x = from.left + from.width / 2
+    const y = from.top + from.height / 2
+    const fire = (type: string, at: number) =>
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerType: 'touch',
+          isPrimary: true,
+          pointerId: 9,
+          clientX: at,
+          clientY: y,
+        }),
+      )
+    fire('pointerdown', x)
+    for (let i = 1; i <= 8; i++) fire('pointermove', x + (dx * i) / 8)
+    fire('pointerup', x + dx)
+  }, dx)
+}
+const touch = (page: Page) => page.evaluate(() => matchMedia('(hover: none)').matches)
+type Scope = Page | Locator
+const pageOf = (s: Scope): Page => ('page' in s ? s.page() : s)
+export async function del(scope: Scope, text: string, label = 'Delete') {
+  const button = pageOf(scope).getByRole('button', { name: `${label}: ${text}` })
+  if (await touch(pageOf(scope))) await swipe(scope.locator('.row', { has: button }).last(), -120)
+  else await scope.getByRole('button', { name: `${label}: ${text}` }).click()
+}
+export async function openMove(scope: Scope, text: string) {
+  const button = pageOf(scope).getByRole('button', { name: `Move to: ${text}` })
+  if (await touch(pageOf(scope))) await swipe(scope.locator('.row', { has: button }).last(), 120)
+  else await scope.getByRole('button', { name: `Move to: ${text}` }).click()
+  await expect(pageOf(scope).getByRole('dialog', { name: 'Move to' })).toBeVisible()
 }

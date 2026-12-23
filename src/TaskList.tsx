@@ -1,103 +1,73 @@
-import { closestCenter, DndContext, KeyboardSensor, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
-import {
-  rectSortingStrategy,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from '@dnd-kit/sortable'
-import { CSS } from '@dnd-kit/utilities'
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { byOrder, reorder, withNested, type Ordered } from './logic'
+import { useRef, useState, type ClipboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { Sortable } from './dnd'
+import { hiddenIn, linkParts, parseList, withNested, type NewTask, type Ordered } from './logic'
 import { Icon, isDoubleTap, poof } from './ui'
 
-// Levels are drawn closer together in deeply nested lists, so there is no limit.
-export const depth = (items: Ordered[]) => ({ '--depth': Math.max(1, ...items.map((t) => t.indent ?? 0)) }) as CSSProperties
-export const level = (item: Ordered) => ({ '--indent': item.indent ?? 0 }) as CSSProperties
+const SWIPE = 72
 
-// Any list that can be dragged into order.
-export function Sortable<T extends Ordered>(props: {
-  items: T[]
-  label: (item: T) => string
-  onReorder: (changes: Ordered[]) => void
-  className: string
-  grid?: boolean
-  children: (item: T) => ReactNode
-}) {
-  const { items, grid } = props
-  // Holds the dropped position until the saved order comes back from the cache.
-  const [dropped, setDropped] = useState<T[] | null>(null)
-  useEffect(() => setDropped(null), [items])
-  const shown = dropped ?? items
-  const [dragged, setDragged] = useState<string | null>(null)
-  const carried = dragged
-    ? withNested(
-        shown,
-        shown.findIndex((t) => t.id === dragged),
-      ).slice(1)
-    : []
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  )
+// On touch screens a row slides: left to delete, right to move.
+export function Slide({ onLeft, onRight, children }: { onLeft?: () => void; onRight?: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null)
+  const swiped = useRef(false)
 
-  function onDragEnd({ active, over }: DragEndEvent) {
-    setDragged(null)
-    if (!over || active.id === over.id) return
-    const from = shown.findIndex((t) => t.id === active.id)
-    const to = shown.findIndex((t) => t.id === over.id)
-    if (from < 0 || to < 0) return
-    const changes = reorder(shown, from, to)
-    if (!changes.length) return
-    const orders = new Map(changes.map((c) => [c.id, c.order]))
-    setDropped(shown.map((t) => ({ ...t, order: orders.get(t.id) ?? t.order })).sort(byOrder))
-    props.onReorder(changes)
+  function show(dx: number) {
+    const row = box.current!.parentElement!
+    box.current!.style.transform = dx ? `translateX(${dx}px)` : ''
+    if (dx) row.dataset.swipe = dx < 0 ? 'left' : 'right'
+    else delete row.dataset.swipe
+    row.toggleAttribute('data-ready', Math.abs(dx) >= SWIPE)
+  }
+  function start(e: PointerEvent) {
+    swiped.current = false
+    if (e.pointerType === 'mouse' || !e.isPrimary || (e.target as Element).closest('.grip, textarea')) return
+    drag.current = { x: e.clientX, y: e.clientY, dx: 0, on: false }
+  }
+  function move(e: PointerEvent) {
+    const d = drag.current
+    if (!d) return
+    const dx = e.clientX - d.x
+    if (!d.on) {
+      // Up and down is scrolling.
+      if (Math.abs(e.clientY - d.y) > 10) drag.current = null
+      if (!drag.current || Math.abs(dx) < 10) return
+      d.on = swiped.current = true
+      if (e.nativeEvent.isTrusted) box.current!.setPointerCapture(e.pointerId)
+    }
+    d.dx = (dx < 0 && !onLeft) || (dx > 0 && !onRight) ? 0 : dx
+    show(d.dx)
+  }
+  function end(cancelled: boolean) {
+    const d = drag.current
+    drag.current = null
+    if (!d?.on) return
+    show(0)
+    if (cancelled || Math.abs(d.dx) < SWIPE) return
+    if (d.dx > 0) onRight!()
+    else {
+      poof(box.current!)
+      onLeft!()
+    }
   }
 
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCenter}
-      modifiers={grid ? [] : [({ transform }) => ({ ...transform, x: 0 })]}
-      onDragStart={({ active }) => setDragged(String(active.id))}
-      onDragCancel={() => setDragged(null)}
-      onDragEnd={onDragEnd}
+    <div
+      ref={box}
+      className="slide swipes"
+      onPointerDown={start}
+      onPointerMove={move}
+      onPointerUp={() => end(false)}
+      onPointerCancel={() => end(true)}
+      // The end of a swipe isn't a tap on the words.
+      onClickCapture={(e) => {
+        if (!swiped.current) return
+        swiped.current = false
+        e.stopPropagation()
+        e.preventDefault()
+      }}
     >
-      <SortableContext items={shown} strategy={grid ? rectSortingStrategy : verticalListSortingStrategy}>
-        <ul className={props.className} style={depth(shown)}>
-          {shown.map((item) => (
-            <Row key={item.id} item={item} label={props.label(item)} carried={carried.includes(item)}>
-              {props.children(item)}
-            </Row>
-          ))}
-        </ul>
-      </SortableContext>
-    </DndContext>
-  )
-}
-
-function Row({ item, label, carried, children }: { item: Ordered; label: string; carried: boolean; children: ReactNode }) {
-  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
-    id: item.id,
-  })
-  return (
-    <li
-      ref={setNodeRef}
-      className={isDragging ? 'row dragging' : carried ? 'row carried' : 'row'}
-      style={{ ...level(item), transform: CSS.Translate.toString(transform), transition }}
-    >
-      <button
-        ref={setActivatorNodeRef}
-        className="grip"
-        type="button"
-        {...attributes}
-        {...listeners}
-        aria-label={`Reorder ${label}`}
-      >
-        <Icon name="grip" />
-      </button>
       {children}
-    </li>
+    </div>
   )
 }
 
@@ -122,27 +92,34 @@ export function IndentButtons(props: { text: string; indent: number; onShift: (b
   )
 }
 
-export function AddForm({
-  label,
-  onAdd,
-  nested,
-}: {
-  label: string
-  onAdd: (text: string, indent: number) => void
-  nested?: boolean
-}) {
+export function AddForm({ label, onAdd, nested }: { label: string; onAdd: (items: NewTask[]) => void; nested?: boolean }) {
   const [text, setText] = useState('')
   const [indent, setIndent] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   // Keeps the phone keyboard open when a button is tapped.
   const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault()
+
+  // Several pasted lines become several tasks.
+  function paste(e: ClipboardEvent<HTMLInputElement>) {
+    const pasted = e.clipboardData.getData('text/plain')
+    if (!/\S\s*\n\s*\S/.test(pasted)) return
+    e.preventDefault()
+    const { selectionStart, selectionEnd } = e.currentTarget
+    const items = parseList(pasted)
+    const typed = text.slice(0, selectionStart ?? 0) + text.slice(selectionEnd ?? 0)
+    if (typed.trim()) items.unshift({ text: typed.trim(), indent: 0 })
+    onAdd(items.map((t) => ({ ...t, indent: t.indent + indent })))
+    setText('')
+    setIndent(0)
+  }
+
   return (
     <form
       className="add"
       onSubmit={(e) => {
         e.preventDefault()
         if (text.trim()) {
-          onAdd(text.trim(), indent)
+          onAdd([{ text: text.trim(), indent }])
           setText('')
           setIndent(0)
         }
@@ -151,6 +128,7 @@ export function AddForm({
     >
       <input
         ref={input}
+        onPaste={paste}
         style={{ paddingLeft: `min(${indent * 24}px, 40%)` }}
         value={text}
         onChange={(e) => {
@@ -162,6 +140,11 @@ export function AddForm({
         }}
         onKeyDown={(e) => {
           const { selectionStart, selectionEnd } = e.currentTarget
+          // Tab indents once there's something typed; before that it moves on as usual.
+          if (e.key === 'Tab' && nested && (e.shiftKey ? indent : text)) {
+            e.preventDefault()
+            setIndent(indent + (e.shiftKey ? -1 : 1))
+          }
           if (e.key !== 'Backspace' || !indent || selectionStart || selectionEnd) return
           e.preventDefault()
           setIndent(indent - 1)
@@ -204,16 +187,39 @@ export function AddForm({
   )
 }
 
+// Links open; everything else in the task starts an edit.
+function Words({ text, onEdit }: { text: string; onEdit: () => void }) {
+  const parts = linkParts(text)
+  if (!parts.some((p) => p.href)) {
+    return (
+      <button className="text" type="button" title="Edit" onClick={onEdit}>
+        {text}
+      </button>
+    )
+  }
+  return (
+    <span className="text" title="Edit" onClick={onEdit}>
+      {parts.map((p, i) =>
+        p.href ? (
+          <a key={i} href={p.href} target="_blank" rel="noreferrer" title={p.href} onClick={(e) => e.stopPropagation()}>
+            {p.text}
+          </a>
+        ) : (
+          <span key={i} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), onEdit())}>
+            {p.text}
+          </span>
+        ),
+      )}
+    </span>
+  )
+}
+
 // Click the words to change them. Enter or clicking away saves, Escape cancels.
 export function TaskText(props: { text: string; onSave: (text: string) => void; onShift?: (by: 1 | -1) => void }) {
   const { text, onSave, onShift } = props
   const [draft, setDraft] = useState<string | null>(null)
   if (draft === null) {
-    return (
-      <button className="text" type="button" title="Edit" onClick={() => setDraft(text)}>
-        {text}
-      </button>
-    )
+    return <Words text={text} onEdit={() => setDraft(text)} />
   }
   function save() {
     const next = draft!.trim()
@@ -242,6 +248,9 @@ export function TaskText(props: { text: string; onSave: (text: string) => void; 
           if (e.key === 'Enter') {
             e.preventDefault()
             save()
+          } else if (e.key === 'Tab' && onShift) {
+            e.preventDefault()
+            onShift(e.shiftKey ? -1 : 1)
           } else if (e.key === 'Escape') {
             e.preventDefault()
             e.stopPropagation()
@@ -274,42 +283,60 @@ export function DeleteButton({ label, text, onDelete }: { label: string; text: s
 }
 
 export function TaskList<T extends Ordered & { text: string }>(props: {
+  list: string
   tasks: T[]
   addLabel: string
-  onAdd: (text: string, indent: number) => void
+  onAdd: (items: NewTask[]) => void
   onReorder: (changes: Ordered[]) => void
   onShift: (tasks: T[], by: 1 | -1) => void
   onEdit: (task: T, text: string) => void
+  onFold: (task: T, folded: string[]) => void
   onDelete: (task: T) => void
   onMove: (task: T) => void
 }) {
+  const { tasks } = props
+  const hidden = hiddenIn(tasks)
   return (
     <>
-      <Sortable items={props.tasks} label={(t) => t.text} onReorder={props.onReorder} className="tasks">
-        {(task) => (
-          <>
-            <TaskText
-              text={task.text}
-              onSave={(text) => props.onEdit(task, text)}
-              onShift={(by) => props.onShift(withNested(props.tasks, props.tasks.indexOf(task)), by)}
-            />
-            <IndentButtons
-              text={task.text}
-              indent={task.indent ?? 0}
-              onShift={(by) => props.onShift(withNested(props.tasks, props.tasks.indexOf(task)), by)}
-            />
-            <button
-              className="round"
-              type="button"
-              title="Move to"
-              aria-label={`Move to: ${task.text}`}
-              onClick={() => props.onMove(task)}
-            >
-              <Icon name="move" />
-            </button>
-            <DeleteButton label="Delete" text={task.text} onDelete={() => props.onDelete(task)} />
-          </>
-        )}
+      <Sortable list={props.list} items={tasks} label={(t) => t.text} onReorder={props.onReorder} className="tasks">
+        {(task, handle) => {
+          const block = withNested(
+            tasks,
+            tasks.findIndex((t) => t.id === task.id),
+          )
+          const nested = block.slice(1)
+          const tucked = nested.filter((t) => hidden.has(t.id) && task.folded?.includes(t.id))
+          const shift = (by: 1 | -1) => props.onShift(block, by)
+          return (
+            <Slide onLeft={() => props.onDelete(task)} onRight={() => props.onMove(task)}>
+              {handle}
+              <TaskText text={task.text} onSave={(text) => props.onEdit(task, text)} onShift={shift} />
+              {nested.length > 0 && (
+                <button
+                  className="fold"
+                  type="button"
+                  aria-expanded={!tucked.length}
+                  aria-label={`${tucked.length ? 'Show' : 'Hide'} nested: ${task.text}`}
+                  onClick={() => props.onFold(task, tucked.length ? [] : nested.map((t) => t.id))}
+                >
+                  {tucked.length > 0 && <b>{tucked.length}</b>}
+                  <Icon name="fold" />
+                </button>
+              )}
+              <IndentButtons text={task.text} indent={task.indent ?? 0} onShift={shift} />
+              <button
+                className="round"
+                type="button"
+                title="Move to"
+                aria-label={`Move to: ${task.text}`}
+                onClick={() => props.onMove(task)}
+              >
+                <Icon name="move" />
+              </button>
+              <DeleteButton label="Delete" text={task.text} onDelete={() => props.onDelete(task)} />
+            </Slide>
+          )
+        }}
       </Sortable>
       <AddForm label={props.addLabel} onAdd={props.onAdd} nested />
     </>

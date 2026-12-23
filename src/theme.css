@@ -13,16 +13,27 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
+  /* The site's palette */
   --primary-1: #00B7FF;
   --primary-2: #43AA8B;
   --dark-1: #1D4E89;
   --dark-2: #00364D;
   --light-1: #F3FBFF;
   --light-2: #FFFFFF;
+
+  /* What each color is for */
+  --bg: var(--light-1);
+  --surface: var(--light-2);
+  --field: var(--light-1);
+  --text: var(--dark-2);
+  --link: var(--dark-1);
   --accent: #2079C7;
-  /* A light wash of the accent, behind everyday tasks. */
+  --on-accent: var(--light-2);
+  --hover: var(--dark-1);
+  --on-hover: var(--light-2);
   --tint: color-mix(in srgb, var(--accent) 13%, var(--light-2));
+  --scrim: var(--dark-2);
 
   --heading: Quicksand, system-ui, sans-serif;
   --body: Roboto, system-ui, sans-serif;
@@ -32,4 +43,21 @@
   --pad: clamp(24px, 4vw, 44px);
   --gap: clamp(36px, 6vw, 72px);
   --ease: cubic-bezier(.2, .9, .3, 1);
+}
+
+/* Dark mode: the navy panels and bright buttons from the site's demos. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: color-mix(in srgb, var(--dark-2) 58%, black);
+    --surface: var(--dark-2);
+    --field: color-mix(in srgb, var(--dark-2) 72%, black);
+    --text: var(--light-1);
+    --link: color-mix(in srgb, var(--primary-1) 45%, var(--light-2));
+    --accent: var(--primary-1);
+    --on-accent: var(--dark-2);
+    --hover: var(--light-1);
+    --on-hover: var(--dark-2);
+    --tint: color-mix(in srgb, var(--dark-1) 70%, var(--dark-2));
+    --scrim: black;
+  }
 }

@@ -7,6 +7,8 @@ const PATHS = {
   right: 'M9 5l7 7-7 7',
   close: 'M6 6l12 12M18 6L6 18',
   move: 'M4 12h15M13 6l6 6-6 6',
+  fold: 'M6 9l6 6 6-6',
+  search: 'M11 5a6 6 0 100 12 6 6 0 000-12zM15.5 15.5L20 20',
   calendar: 'M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1zM4 11h16M8 3v4M16 3v4',
   indent: 'M4 5h16M12 12h8M4 19h16M4 9l3.5 3L4 15',
   outdent: 'M4 5h16M12 12h8M4 19h16M7.5 9L4 12l3.5 3',
@@ -35,6 +37,7 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal()
+    ref.current!.querySelector<HTMLElement>('[data-focus]')?.focus()
   }, [])
   return (
     <dialog

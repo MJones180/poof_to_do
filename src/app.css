@@ -5,8 +5,8 @@ html:has(dialog[open]) { overflow: hidden; }
 
 body {
   margin: 0;
-  background: var(--light-1);
-  color: var(--dark-2);
+  background: var(--bg);
+  color: var(--text);
   font: 18px/1.6 var(--body);
   -webkit-tap-highlight-color: transparent;
 }
@@ -25,7 +25,7 @@ h1 { font-size: clamp(44px, 7vw, 72px); letter-spacing: -0.02em; }
 h2 { font-size: clamp(26px, 3vw, 32px); letter-spacing: -0.01em; }
 h3 { margin-top: 28px; font-size: 17px; }
 p { margin: 0; }
-a { color: var(--dark-1); text-decoration: none; }
+a { color: var(--link); text-decoration: none; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
@@ -37,15 +37,15 @@ button:disabled { cursor: default; }
   border: 0;
   border-radius: var(--pill);
   background: var(--accent);
-  color: var(--light-2);
+  color: var(--on-accent);
   font: 700 17px/1.4 var(--heading);
   overflow-wrap: anywhere;
   transition: background-color .2s, color .2s;
 }
-.button:hover { background: var(--dark-1); }
-.button.quiet { background: var(--light-2); color: var(--dark-1); }
-.button.quiet:hover { background: var(--dark-1); color: var(--light-2); }
-.link { padding: 8px; border: 0; background: none; color: var(--dark-1); font: 500 15px/1.4 var(--body); }
+.button:hover { background: var(--hover); color: var(--on-hover); }
+.button.quiet { background: var(--surface); color: var(--link); }
+.button.quiet:hover { background: var(--hover); color: var(--on-hover); }
+.link { padding: 8px; border: 0; background: none; color: var(--link); font: 500 15px/1.4 var(--body); }
 .link:hover { text-decoration: underline; }
 
 .round {
@@ -58,24 +58,24 @@ button:disabled { cursor: default; }
   border: 0;
   border-radius: 50%;
   background: none;
-  color: var(--dark-1);
+  color: var(--link);
   transition: background-color .2s, color .2s, opacity .2s;
 }
-.round.solid { background: var(--light-2); }
+.round.solid { background: var(--surface); }
 .round:disabled { opacity: .35; }
 .icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .icon-grip { stroke-width: 3; }
 
 /* Header */
-header { position: relative; display: flex; align-items: center; gap: 12px 28px; padding-block: 28px 0; }
-.wordmark { font: 700 26px/1 var(--heading); letter-spacing: -0.02em; color: var(--dark-2); }
+header { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px 28px; padding-block: 28px 0; }
+.wordmark { font: 700 26px/1 var(--heading); letter-spacing: -0.02em; color: var(--text); }
 nav { display: flex; gap: 4px; }
 nav a { padding: 8px 18px; border-radius: var(--pill); font: 700 17px/1.4 var(--heading); transition: background-color .2s; }
-nav a[aria-current] { background: var(--light-2); }
+nav a[aria-current] { background: var(--surface); }
 .sync { margin-left: auto; font-size: 15px; white-space: nowrap; }
 .sync > span { display: flex; align-items: center; gap: 8px; animation: fade .3s both; }
 .sync > span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--primary-1); }
-.sync > .offline::before { background: none; border: 2px solid var(--dark-1); }
+.sync > .offline::before { background: none; border: 2px solid var(--link); }
 /* Quick syncs never flash the indicator. */
 .sync > .waiting { animation-delay: 1.5s; }
 
@@ -89,12 +89,12 @@ main, .page { animation: arrive .4s var(--ease); }
 .back { display: inline-flex; align-items: center; gap: 4px; margin: 0 0 16px -6px; font: 700 17px/1.4 var(--heading); }
 .back:hover { color: var(--accent); }
 
-.card { container-type: inline-size; padding: clamp(24px, 3vw, 32px); border-radius: var(--radius); background: var(--light-2); }
+.card { container-type: inline-size; padding: clamp(24px, 3vw, 32px); border-radius: var(--radius); background: var(--surface); }
 
 /* Everyday tasks: the tinted block at the top of the day's box. */
 .everyday { margin: -8px -8px 16px; padding: 10px 18px; border-radius: 24px; background: var(--tint); }
 .everyday-head { display: flex; align-items: center; justify-content: space-between; }
-.everyday-head h2 { font-size: 17px; letter-spacing: 0; color: var(--dark-1); }
+.everyday-head h2 { font-size: 17px; letter-spacing: 0; color: var(--link); }
 .everyday-head .link { margin-right: -8px; }
 .everyday .tasks:not(:empty) { margin-bottom: 0; }
 .everyday .tasks .row { min-height: 46px; margin-inline: 0 -10px; }
@@ -109,37 +109,68 @@ main, .page { animation: arrive .4s var(--ease); }
   display: grid;
   justify-items: center;
   gap: 2px;
-  padding: 12px 0;
+  padding: 11px 0 15px;
   border: 0;
   border-radius: 24px;
-  background: var(--light-2);
-  color: var(--dark-1);
+  background: var(--surface);
+  color: var(--link);
   transition: background-color .2s, color .2s;
 }
 .week-days span { font-size: 15px; line-height: 1.3; }
 .week-days strong { font: 700 22px/1.2 var(--heading); }
+.week-days button { position: relative; }
+.week-days .busy::after { content: ""; position: absolute; bottom: 7px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
+.week-days .drop { outline-offset: 2px; }
 .week-days .is-today { box-shadow: inset 0 0 0 2px var(--accent); }
-.week-days button[aria-current] { background: var(--accent); color: var(--light-2); }
+.week-days button[aria-current] { background: var(--accent); color: var(--on-accent); }
 .week-days button:disabled { opacity: .4; }
 
 /* Everyday popup: weekdays go under the task's name. */
-.repeating .row { flex-wrap: wrap; padding-bottom: 14px; }
+.repeating .slide { flex-wrap: wrap; }
+.repeating .row { padding-bottom: 14px; }
 .repeating .text { flex: 1 1 30%; }
 .repeating .link { padding-inline: 8px; }
 .weekdays { order: 1; flex: 1 0 100%; display: flex; gap: 6px; padding-left: 40px; }
-.weekdays button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--light-1); color: var(--dark-1); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s, box-shadow .2s; }
-.weekdays button[aria-pressed=true] { background: var(--accent); color: var(--light-2); }
+.weekdays button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--field); color: var(--link); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s, box-shadow .2s; }
+.weekdays button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 
 /* Lists */
 .tasks, .collections { margin: 0; padding: 0; list-style: none; }
-.row { position: relative; display: flex; align-items: center; animation: arrive .3s var(--ease); }
-.row.dragging { z-index: 1; }
+.row { position: relative; animation: arrive .3s var(--ease); }
 .row.carried { opacity: .35; }
 .tasks { --step: 30px; }
-.tasks .row { min-height: 52px; padding-left: calc(var(--indent, 0) * min(var(--step), 50% / var(--depth, 1))); margin-inline: -10px; border-radius: 24px; background: inherit; }
-.tasks .row.dragging { background: var(--light-1); }
+.tasks .row { min-height: 52px; padding-left: calc(var(--indent, 0) * min(var(--step), 50% / var(--depth, 1))); margin-inline: -10px; border-radius: 24px; }
+.slide { display: flex; align-items: center; min-height: inherit; }
+.collections > .row > .grip + .card { min-height: 0; }
+
+/* What's being dragged, and where it would land */
+.lifted { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: fit-content; max-width: min(100%, 420px); min-height: 48px; padding: 8px 20px; border-radius: 24px; background: var(--accent); color: var(--on-accent); cursor: grabbing; }
+.lifted span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drop { outline: 3px solid var(--primary-1); }
+.drop-above::before { content: ""; position: absolute; z-index: 1; inset: -2px 10px auto; height: 4px; border-radius: 2px; background: var(--primary-1); }
+
+/* Swiping on touch screens */
+.swipes { touch-action: pan-y; border-radius: inherit; transition: transform .2s var(--ease); }
+[data-swipe] { overflow: hidden; background: var(--tint); }
+[data-swipe] > .swipes { background: var(--surface); transition: none; }
+.everyday [data-swipe] > .swipes { background: var(--tint); }
+[data-swipe]::after { position: absolute; z-index: -1; inset: 0; display: flex; align-items: center; padding: 0 22px; font: 700 16px/1 var(--heading); color: var(--link); }
+[data-swipe=left]::after { content: "Delete"; justify-content: flex-end; }
+[data-swipe=right]::after { content: "Move"; }
+[data-swipe] { isolation: isolate; }
+[data-ready] { background: var(--accent); }
+[data-ready]::after { color: var(--on-accent); }
+
+/* Sits right beside the words. */
+.slide:has(> .fold) > .text:not(.editing) { flex: 0 1 auto; }
+.fold { flex: none; margin: 0 auto 0 6px; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px; border: 0; border-radius: 18px; background: none; color: var(--link); font: 700 15px/1 var(--heading); }
+.fold .icon { width: 18px; height: 18px; transition: transform .2s; }
+.fold[aria-expanded=false] { background: var(--tint); }
+.fold[aria-expanded=false] .icon { transform: rotate(-90deg); }
+.text a { text-decoration: underline; text-underline-offset: 3px; }
 .tasks:not(:empty) { margin-bottom: 16px; }
 .text { flex: 1; padding-block: 8px; overflow-wrap: anywhere; line-height: 1.45; }
+span.text { cursor: text; }
 button.text { border: 0; padding-inline: 0; background: none; text-align: left; cursor: text; }
 /* The hidden copy of the words makes the box grow with them. */
 .editing { display: grid; }
@@ -158,27 +189,26 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
   border: 0;
   border-radius: 16px;
   background: none;
-  color: var(--dark-1);
+  color: var(--link);
   opacity: .45;
   cursor: grab;
   touch-action: none;
   transition: opacity .2s;
 }
 .grip:active { cursor: grabbing; }
-.row:hover .grip, .grip:focus-visible, .dragging .grip { opacity: 1; }
+.row:hover > .slide > .grip, .row:hover > .grip, .grip:focus-visible { opacity: 1; }
 
-.add { display: flex; align-items: center; min-height: 56px; padding: 6px 6px 6px 22px; border-radius: 28px; background: var(--light-1); }
+.add { display: flex; align-items: center; min-height: 56px; padding: 6px 6px 6px 22px; border-radius: 28px; background: var(--field); }
 .add:focus-within { outline: 3px solid var(--primary-1); }
 .add input { flex: 1; height: 44px; padding: 0; border: 0; outline: 0; background: none; }
 .add .button { margin-left: 4px; padding-block: 10px; }
-::placeholder { color: var(--dark-1); opacity: .85; }
+::placeholder { color: var(--link); opacity: .85; }
 
 
 /* Collections */
 .divider { margin: clamp(40px, 6vw, 64px) 0 24px; }
 .collections { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
 .unfiled { margin-top: 20px; }
-.collections > .row { display: block; }
 .collections > .row > .grip { position: absolute; z-index: 1; top: 25px; left: 18px; }
 .collections h2 { padding-left: 30px; margin-bottom: 14px; font-size: 24px; }
 .unfiled h2 { padding-left: 0; }
@@ -190,23 +220,49 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
   .tasks .shift { display: none; }
 }
 .new-collection { margin-top: 20px; }
-.new-collection .add { background: var(--light-2); }
+
+/* Search and shortcuts */
+.found { margin: 12px -10px 0; padding: 0; list-style: none; }
+.found button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; width: 100%; padding: 12px 14px; border: 0; border-radius: 20px; background: none; text-align: left; }
+.found span { overflow-wrap: anywhere; }
+.found small { flex: none; max-width: 45%; font-size: 15px; color: var(--link); }
+.found button:hover, .found button:focus-visible { background: var(--surface); }
+.found + p { padding: 0 4px; }
+.sheet-head + .add { margin-top: 20px; }
+.shortcuts { margin: 20px 0 0; }
+.shortcuts div { display: flex; align-items: center; gap: 16px; padding: 6px 0; }
+.shortcuts dt { flex: none; min-width: 104px; padding: 6px 12px; border-radius: 14px; background: var(--surface); color: var(--link); font: 700 15px/1.3 var(--heading); text-align: center; }
+.shortcuts dd { margin: 0; }
+.new-collection .add { background: var(--surface); }
 .rename {
   flex: 1 1 260px;
   height: 1.4em;
   padding: 0 .4em;
   border: 0;
   border-radius: 24px;
-  background: var(--light-2);
+  background: var(--surface);
   font: 700 clamp(32px, 5vw, 52px)/1.1 var(--heading);
   letter-spacing: -0.02em;
 }
 
+/* With a mouse, a row's buttons wait until you point at it. */
 @media (hover: hover) {
-  .round:not(:disabled):hover { background: var(--dark-1); color: var(--light-2); }
-    nav a:hover { background: var(--light-2); }
-  .week-days button:not(:disabled):hover { background: var(--dark-1); color: var(--light-2); }
-  .weekdays button:hover { box-shadow: inset 0 0 0 2px var(--dark-1); }
+  .tasks .round, .tasks .grip, .collections > .row > .grip { opacity: 0; }
+  .tasks .row:hover .round, .tasks .round:focus-visible, .tasks .row:has(:focus-visible) .round { opacity: 1; }
+  .tasks .row:hover .round:disabled { opacity: .35; }
+  .collections > .row:hover > .grip { opacity: .45; }
+  .tasks .row:hover .grip, .grip:focus-visible, .collections > .row > .grip:hover { opacity: 1; }
+  .round:not(:disabled):hover { background: var(--hover); color: var(--on-hover); }
+    nav a:hover { background: var(--surface); }
+  .week-days button:not(:disabled):hover { background: var(--hover); color: var(--on-hover); }
+  .weekdays button:hover { box-shadow: inset 0 0 0 2px var(--link); }
+}
+
+/* On touch screens swiping replaces them. They stay available to VoiceOver. */
+@media (hover: none) {
+  .swipes .round { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .swipes { padding-right: 10px; }
+  .keys { display: none; }
 }
 
 /* Dialogs */
@@ -217,20 +273,20 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
   padding: 0;
   border: 0;
   border-radius: var(--radius);
-  background: var(--light-1);
-  color: var(--dark-2);
+  background: var(--bg);
+  color: var(--text);
   overflow: auto;
   overscroll-behavior: contain;
   animation: arrive .3s var(--ease);
 }
 .sheet.wide { width: min(600px, 100% - 40px); }
-.sheet .add { background: var(--light-2); }
-.sheet .weekdays button:not([aria-pressed=true]) { background: var(--light-2); }
+.sheet .add { background: var(--surface); }
+.sheet .weekdays button:not([aria-pressed=true]) { background: var(--surface); }
 .sheet .toast-area { position: static; margin-top: 16px; }
 .sheet .toast-area:empty { display: none; }
 .sheet-indent { display: flex; align-items: center; margin-top: 20px; }
 .sheet-indent h3 { margin: 0 auto 0 0; }
-.sheet::backdrop { background: var(--dark-2); opacity: .55; animation: dim .2s; }
+.sheet::backdrop { background: var(--scrim); opacity: .55; animation: dim .2s; }
 .sheet-body { padding: 28px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; margin: -4px -8px 0 0; }
 .sheet-text { margin: 10px 0 24px; overflow-wrap: anywhere; }
@@ -242,10 +298,10 @@ h3 + .choices { margin-top: 12px; }
 .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 8px; text-align: center; justify-items: center; }
 .calendar-grid span { font: 500 15px/2 var(--body); }
 .calendar-grid button { width: 100%; max-width: 46px; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; background: none; font-size: 16px; font-variant-numeric: tabular-nums; transition: background-color .2s; }
-.calendar-grid button:not(:disabled):hover { background: var(--light-2); }
+.calendar-grid button:not(:disabled):hover { background: var(--surface); }
 .calendar-grid button:disabled { opacity: .35; }
 .calendar-grid .is-today { font-weight: 500; color: var(--accent); }
-.calendar-grid button[aria-pressed=true] { background: var(--accent); color: var(--light-2); }
+.calendar-grid button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
 
 /* Undo */
 .toast-area { position: fixed; z-index: 2; inset: auto 20px calc(24px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 8px; pointer-events: none; }
@@ -263,7 +319,7 @@ footer { padding-bottom: 88px; margin-left: -8px; }
 .signin { width: min(400px, 100%); margin: auto; flex: none; }
 .signin form { display: grid; gap: 18px; margin-top: 32px; }
 .signin label { display: grid; gap: 6px; font-weight: 500; font-size: 16px; }
-.signin input { height: 54px; padding: 0 22px; border: 0; border-radius: 27px; background: var(--light-2); font-size: 18px; font-weight: 400; }
+.signin input { height: 54px; padding: 0 22px; border: 0; border-radius: 27px; background: var(--surface); font-size: 18px; font-weight: 400; }
 .signin .button { margin-top: 10px; }
 .signin p { margin: 16px 0; }
 .message { min-height: 1.6em; text-align: center; }
@@ -281,15 +337,17 @@ footer { padding-bottom: 88px; margin-left: -8px; }
   header { flex-wrap: wrap; justify-content: space-between; padding-top: 20px; }
   /* Sits in the gap below the header, so it never moves the page under a finger. */
   .sync { position: absolute; top: 100%; left: 0; font-size: 13px; line-height: 26px; }
-  nav { gap: 0; }
+  .wordmark { display: none; }
+  nav { gap: 0; margin-left: -12px; }
   nav a { padding: 8px 12px; font-size: 15px; }
   main { padding-top: 28px; }
   .week { gap: 0; margin: 0 -14px 28px; }
   .week > .round { width: 32px; }
   .week-days { gap: 4px; }
-  .week-days button { padding: 9px 0; border-radius: 16px; }
+  .week-days button { padding: 8px 0 12px; border-radius: 16px; }
   .week-days span { font-size: 13px; }
   .week-days strong { font-size: 18px; }
+  .week-days .busy::after { bottom: 4px; width: 5px; height: 5px; }
   .weekdays { justify-content: space-between; gap: 2px; padding-inline: 10px; }
   .weekdays button { width: 36px; height: 36px; }
   .add .round { width: 38px; }

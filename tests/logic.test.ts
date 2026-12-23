@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  hiddenIn,
+  linkParts,
+  parseList,
   withPeriod,
   withNested,
   toggleDay,
@@ -18,6 +21,36 @@ const task = (id: string, date: string, order = 1) => ({ id, text: id, date, ord
 
 it('adds a period only when there isn’t one', () => {
   expect(['a', 'a.', ' a ', 'a. ', 'a...', 'a…'].map(withPeriod)).toEqual(['a.', 'a.', 'a.', 'a.', 'a...', 'a…'])
+})
+
+it('reads pasted lists however they were indented', () => {
+  expect(parseList('- a\n\t* b\n\t\t1. c\n  d\n\n[x] e').map((t) => `${t.indent}${t.text}`)).toEqual([
+    '0a',
+    '1b',
+    '2c',
+    '1d',
+    '0e',
+  ])
+  expect(parseList('  - a\n  - b').map((t) => t.indent)).toEqual([0, 0])
+  expect(parseList('3.5 miles\n-5 degrees').map((t) => t.text)).toEqual(['3.5 miles', '-5 degrees'])
+})
+
+it('finds links without the punctuation around them', () => {
+  expect(linkParts('see (https://a.com/x?y=1). ok').filter((p) => p.href)).toEqual([
+    { text: 'a.com/x?y=1', href: 'https://a.com/x?y=1' },
+  ])
+  expect(linkParts('www.b.org.').map((p) => p.text)).toEqual(['www.b.org', '.'])
+  expect(linkParts('no links, really...').some((p) => p.href)).toBe(false)
+})
+
+it('hides only the nested tasks that were folded', () => {
+  const list = [
+    { id: 'a', order: 1, folded: ['b', 'gone', 'd'] },
+    { id: 'b', order: 2, indent: 1 },
+    { id: 'c', order: 3, indent: 1 },
+    { id: 'd', order: 4 },
+  ]
+  expect([...hiddenIn(list)]).toEqual(['b'])
 })
 
 describe('dates', () => {

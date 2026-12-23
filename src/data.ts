@@ -15,6 +15,7 @@ import {
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { auth, db } from './firebase'
 import {
+  between,
   nextOrder,
   withPeriod,
   type Collection,
@@ -22,6 +23,7 @@ import {
   type DailyTask,
   type Dismissal,
   type EverydayTask,
+  type NewTask,
   type Ordered,
 } from './logic'
 
@@ -118,24 +120,37 @@ function send(write: Promise<void>) {
   watchPending()
 }
 
-export function addDaily(text: string, indent: number, date: string, list: Ordered[]) {
-  send(setDoc(doc(col('dailyTasks')), { text: withPeriod(text), indent, date, order: nextOrder(list) }))
+// Adds tasks after everything in the list, and returns a function that takes them back out.
+function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items: NewTask[], place: object, list: Ordered[]) {
+  const order = nextOrder(list)
+  const refs = items.map(() => doc(col(kind)))
+  for (let i = 0; i < items.length; i += 400) {
+    const batch = writeBatch(db)
+    items.slice(i, i + 400).forEach(({ text, indent }, j) => {
+      batch.set(refs[i + j]!, { text: withPeriod(text), indent, ...place, order: order + i + j })
+    })
+    send(batch.commit())
+  }
+  return () => refs.forEach((r) => send(deleteDoc(r)))
 }
 
-export function addEveryday(text: string, indent: number, list: Ordered[]) {
-  send(setDoc(doc(col('everydayTasks')), { text: withPeriod(text), indent, order: nextOrder(list) }))
-}
+export const addDaily = (items: NewTask[], date: string, list: Ordered[]) => addAll('dailyTasks', items, { date }, list)
+export const addEveryday = (items: NewTask[], list: Ordered[]) => addAll('everydayTasks', items, {}, list)
+export const addCollectionTasks = (items: NewTask[], collectionId: string, list: Ordered[]) =>
+  addAll('collectionTasks', items, { collectionId }, list)
 
 export function setEverydayDays(id: string, days: number[]) {
   send(updateDoc(ref('everydayTasks', id), { days }))
 }
 
-export function addCollectionTask(text: string, indent: number, collectionId: string, list: Ordered[]) {
-  send(setDoc(doc(col('collectionTasks')), { text: withPeriod(text), indent, collectionId, order: nextOrder(list) }))
+export function addCollections(names: string[], list: Ordered[]) {
+  const order = nextOrder(list)
+  names.forEach((name, i) => send(setDoc(doc(col('collections')), { name, order: order + i })))
 }
 
-export function addCollection(name: string, list: Ordered[]) {
-  send(setDoc(doc(col('collections')), { name, order: nextOrder(list) }))
+// Tucks nested tasks away, or brings them back when the list is empty.
+export function setFolded(kind: 'dailyTasks' | 'collectionTasks', id: string, folded: string[]) {
+  send(updateDoc(ref(kind, id), { folded }))
 }
 
 export function renameCollection(id: string, name: string) {
@@ -165,11 +180,18 @@ function place(tasks: (DailyTask | CollectionTask)[]) {
   send(batch.commit())
 }
 
-// Moves a task and what's nested under it, keeping their shape.
-export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target, list: Ordered[]) {
+// Moves a task and what's nested under it, keeping their shape. They go to the end of
+// the list, or just above another task and at its level.
+export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target, list: Ordered[], beforeId?: string) {
+  const at = beforeId ? list.findIndex((t) => t.id === beforeId) : -1
+  const spots = at < 0 ? null : between(list[at - 1]?.order, list[at]!.order, tasks.length)
+  const base = spots ? (list[at]!.indent ?? 0) : 0
   const order = nextOrder(list)
   const level = tasks[0]?.indent ?? 0
-  const moved = tasks.map((task, i) => ({ task, fields: { ...target, indent: (task.indent ?? 0) - level, order: order + i } }))
+  const moved = tasks.map((task, i) => ({
+    task,
+    fields: { ...target, indent: (task.indent ?? 0) - level + base, order: spots?.[i] ?? order + i },
+  }))
   // Firestore allows 500 writes at once, and each task takes two.
   for (let i = 0; i < moved.length; i += 200) {
     const batch = writeBatch(db)
@@ -178,7 +200,7 @@ export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target,
       const to = 'date' in target ? 'dailyTasks' : 'collectionTasks'
       // Staying in the same place, leave the words alone: another device may have edited them.
       if (from === to) batch.set(ref(to, task.id), { ...fields, movedText: task.text }, { merge: true })
-      else batch.set(ref(to, task.id), { ...fields, text: task.text })
+      else batch.set(ref(to, task.id), { ...fields, text: task.text, ...(task.folded ? { folded: task.folded } : {}) })
       batch.delete(ref(to === 'dailyTasks' ? 'collectionTasks' : 'dailyTasks', task.id))
     }
     send(batch.commit())

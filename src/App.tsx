@@ -2,9 +2,10 @@ import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword,
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import * as store from './data'
 import { auth } from './firebase'
-import { useOnline, useRoute, useToday } from './hooks'
+import { useOnline, useRoute, useShortcuts, useToday } from './hooks'
 import {
   addDays,
+  backupText,
   byOrder,
   dailyFor,
   dayName,
@@ -15,14 +16,17 @@ import {
   staleDismissals,
   toggleDay,
   WEEK,
+  WEEKDAYS,
   weekOf,
   withNested,
   type Collection,
   type CollectionTask,
   type DailyTask,
   type EverydayTask,
+  type NewTask,
 } from './logic'
-import { AddForm, DeleteButton, depth, IndentButtons, level, Sortable, TaskList, TaskText } from './TaskList'
+import { depth, DragArea, DropCard, level, Sortable, useDropZone } from './dnd'
+import { AddForm, DeleteButton, IndentButtons, Slide, TaskList, TaskText } from './TaskList'
 import { Calendar, Icon, isDoubleTap, poof, Sheet } from './ui'
 
 export function App() {
@@ -108,6 +112,8 @@ type Open =
   | { sheet: 'move'; task: DailyTask | CollectionTask }
   | { sheet: 'pick-day' }
   | { sheet: 'everyday' }
+  | { sheet: 'search' }
+  | { sheet: 'shortcuts' }
   | { sheet: 'delete-collection'; collection: Collection }
 
 // Tasks whose collection was deleted on another device show up here instead of vanishing.
@@ -161,6 +167,19 @@ function Main({ uid }: { uid: string }) {
   const tasksIn = (id: string) => byCollection.get(id) ?? NONE
   const collectionId = route.page === 'collection' ? route.id : ''
   const current = collections.find((c) => c.id === collectionId)
+  const busyDays = useMemo(() => new Set(data.dailyTasks.map((t) => (t.date < today ? today : t.date))), [data.dailyTasks, today])
+  const goDay = (d: string) => go(d > today ? `day/${d}` : 'day')
+
+  useShortcuts({
+    n: () => document.querySelector<HTMLElement>('main .add input')?.focus(),
+    t: () => go(route.page === 'day' ? 'day' : ''),
+    '/': () => setOpen({ sheet: 'search' }),
+    '?': () => setOpen({ sheet: 'shortcuts' }),
+    ...(route.page === 'day' && {
+      ArrowRight: () => goDay(addDays(day, 1)),
+      ArrowLeft: () => day > today && goDay(addDays(day, -1)),
+    }),
+  })
 
   if (denied) {
     return (
@@ -176,7 +195,6 @@ function Main({ uid }: { uid: string }) {
   if (!ready) return null
 
   const close = () => setOpen(null)
-  const goDay = (d: string) => go(d > today ? `day/${d}` : 'day')
 
   // The open task as it is now, with what's nested under it.
   function blockOf(task: DailyTask | CollectionTask): (DailyTask | CollectionTask)[] {
@@ -186,10 +204,10 @@ function Main({ uid }: { uid: string }) {
     return index < 0 ? [task] : withNested(list, index)
   }
 
-  function move(task: DailyTask | CollectionTask, target: store.Target) {
+  function move(task: DailyTask | CollectionTask, target: store.Target, beforeId?: string) {
     const tasks = blockOf(task)
     const list = 'date' in target ? dailyFor(data.dailyTasks, target.date, today) : tasksIn(target.collectionId)
-    store.moveTasks(tasks, target, list)
+    store.moveTasks(tasks, target, list, beforeId)
     close()
     const name =
       'date' in target
@@ -200,11 +218,42 @@ function Main({ uid }: { uid: string }) {
     show(`Moved ${tasks.length > 1 ? `${tasks.length} tasks ` : ''}to ${name}`)
   }
 
+  function dropInto(taskId: string, list: string, beforeId?: string) {
+    const task = [...data.dailyTasks, ...data.collectionTasks].find((t) => t.id === taskId)
+    const [kind, value] = list.split(':') as [string, string]
+    if (task) move(task, kind === 'day' ? { date: value } : { collectionId: value }, beforeId)
+  }
+
+  // Pasting a whole list can be undone in one tap.
+  const added = (items: NewTask[], undo: () => void) => {
+    if (items.length > 1) show(`Added ${items.length} tasks`, undo)
+  }
+
+  // Goes to where a task is, brings it out if it's folded away, and points it out.
+  function reveal(task: DailyTask | CollectionTask | EverydayTask) {
+    close()
+    if ('date' in task) goDay(task.date)
+    else if ('collectionId' in task) go(`collections/${byCollection.has(task.collectionId) ? task.collectionId : UNFILED}`)
+    else return setOpen({ sheet: 'everyday' })
+    const kind = 'date' in task ? 'dailyTasks' : 'collectionTasks'
+    for (const t of data[kind]) if (t.folded?.includes(task.id)) store.setFolded(kind, t.id, [])
+    setTimeout(() => {
+      const row = document.querySelector(`[data-id="${task.id}"]`)
+      row?.scrollIntoView({ block: 'center' })
+      row?.animate([{ boxShadow: '0 0 0 3px var(--primary-1)' }, { boxShadow: '0 0 0 3px transparent' }], {
+        duration: 1800,
+        easing: 'ease-in',
+      })
+    }, 250)
+  }
+
   const openMove = (task: DailyTask | CollectionTask) => setOpen({ sheet: 'move', task })
   const onDelete = (task: DailyTask | CollectionTask) => show(`Deleted “${task.text}”`, store.deleteTask(task))
 
+  const dismiss = (task: EverydayTask) => show(`Deleted “${task.text}” for this day`, store.dismissEveryday(task.id, day))
+
   const dayCard = (
-    <div className="card">
+    <DropCard list={`day:${day}`}>
       <section className="everyday" aria-label="Every day">
         <div className="everyday-head">
           <h2>Every day</h2>
@@ -216,12 +265,10 @@ function Main({ uid }: { uid: string }) {
           <ul className="tasks" style={depth(everyday)}>
             {everyday.map((task) => (
               <li className="row" key={task.id} style={level(task)}>
-                <TaskText text={task.text} onSave={(text) => store.editEveryday(task.id, text)} />
-                <DeleteButton
-                  label="Delete for this day"
-                  text={task.text}
-                  onDelete={() => show(`Deleted “${task.text}” for this day`, store.dismissEveryday(task.id, day))}
-                />
+                <Slide onLeft={() => dismiss(task)}>
+                  <TaskText text={task.text} onSave={(text) => store.editEveryday(task.id, text)} />
+                  <DeleteButton label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
+                </Slide>
               </li>
             ))}
           </ul>
@@ -229,9 +276,11 @@ function Main({ uid }: { uid: string }) {
       </section>
       <section aria-label="Tasks">
         <TaskList
+          list={`day:${day}`}
           tasks={daily}
           addLabel="Add a task"
-          onAdd={(text, indent) => store.addDaily(text, indent, day, daily)}
+          onAdd={(items) => added(items, store.addDaily(items, day, daily))}
+          onFold={(task, folded) => store.setFolded('dailyTasks', task.id, folded)}
           onShift={(tasks, by) => store.shiftIndent('dailyTasks', tasks, by)}
           onReorder={(changes) => store.saveOrder('dailyTasks', changes)}
           onEdit={store.editTask}
@@ -239,14 +288,16 @@ function Main({ uid }: { uid: string }) {
           onMove={openMove}
         />
       </section>
-    </div>
+    </DropCard>
   )
 
   const collectionList = (id: string, addLabel: string) => (
     <TaskList
+      list={`collection:${id}`}
       tasks={tasksIn(id)}
       addLabel={addLabel}
-      onAdd={(text, indent) => store.addCollectionTask(text, indent, id, tasksIn(id))}
+      onAdd={(items) => added(items, store.addCollectionTasks(items, id, tasksIn(id)))}
+      onFold={(task, folded) => store.setFolded('collectionTasks', task.id, folded)}
       onShift={(tasks, by) => store.shiftIndent('collectionTasks', tasks, by)}
       onReorder={(changes) => store.saveOrder('collectionTasks', changes)}
       onEdit={store.editTask}
@@ -255,25 +306,30 @@ function Main({ uid }: { uid: string }) {
     />
   )
   const collectionCard = (id: string, name: string) => (
-    <section className="card" aria-label={name}>
+    <DropCard list={`collection:${id}`} disabled={id === UNFILED} label={name}>
       <h2>
         <a className="name" href={`#/collections/${id}`}>
           {name}
         </a>
       </h2>
       {collectionList(id, `Add to ${name}`)}
-    </section>
+    </DropCard>
   )
   const collectionCards = (
     <>
       <Sortable
+        list="cards"
         items={collections}
         label={(c) => c.name}
         onReorder={(changes) => store.saveOrder('collections', changes)}
         className="collections"
-        grid
       >
-        {(c) => collectionCard(c.id, c.name)}
+        {(c, handle) => (
+          <>
+            {handle}
+            {collectionCard(c.id, c.name)}
+          </>
+        )}
       </Sortable>
       {tasksIn(UNFILED).length > 0 && <div className="collections unfiled">{collectionCard(UNFILED, 'Unfiled')}</div>}
     </>
@@ -318,92 +374,119 @@ function Main({ uid }: { uid: string }) {
           </a>
         </nav>
         <SyncStatus />
+        <button className="round" type="button" title="Search" aria-label="Search" onClick={() => setOpen({ sheet: 'search' })}>
+          <Icon name="search" />
+        </button>
       </header>
 
-      {route.page === 'home' && (
-        <main key="home">
-          <div className="title">
-            <div>
-              <h1>Today</h1>
-              <p className="lead">{longDate(today, today)}</p>
-            </div>
-          </div>
-          {dayCard}
-          <h2 className="divider">Collections</h2>
-          {collectionCards}
-          <div className="new-collection">
-            <AddForm label="New collection" onAdd={(name) => store.addCollection(name, collections)} />
-          </div>
-        </main>
-      )}
-
-      {route.page === 'day' && (
-        <main>
-          <Week day={day} today={today} onPick={goDay} />
-          {/* The key stays put at midnight, so half-typed text survives. */}
-          <div className="page" key={day === today ? 'today' : day}>
+      <DragArea onDropInto={dropInto}>
+        {route.page === 'home' && (
+          <main key="home">
             <div className="title">
               <div>
-                <h1>{dayName(day, today)}</h1>
-                <p className="lead">{longDate(day, today)}</p>
-              </div>
-              <div className="day-nav">
-                {day !== today && (
-                  <button className="button" type="button" onClick={() => goDay(today)}>
-                    Today
-                  </button>
-                )}
-                <button
-                  className="round solid"
-                  type="button"
-                  aria-label="Pick a day"
-                  onClick={() => setOpen({ sheet: 'pick-day' })}
-                >
-                  <Icon name="calendar" />
-                </button>
+                <h1>Today</h1>
+                <p className="lead">{longDate(today, today)}</p>
               </div>
             </div>
             {dayCard}
-          </div>
-        </main>
-      )}
-
-      {route.page === 'collections' && (
-        <main>
-          <div className="title">
-            <h1>Collections</h1>
-          </div>
-          {collectionCards}
-          <div className="new-collection">
-            <AddForm label="New collection" onAdd={(name) => store.addCollection(name, collections)} />
-          </div>
-        </main>
-      )}
-
-      {route.page === 'collection' && (
-        <main key={collectionId}>
-          <a className="back" href="#/collections">
-            <Icon name="left" />
-            Collections
-          </a>
-          {current || collectionId === UNFILED ? (
-            <>
-              <CollectionTitle
-                name={current?.name ?? 'Unfiled'}
-                onRename={current && ((name) => store.renameCollection(current.id, name))}
-                onDelete={current && (() => setOpen({ sheet: 'delete-collection', collection: current }))}
+            <h2 className="divider">Collections</h2>
+            {collectionCards}
+            <div className="new-collection">
+              <AddForm
+                label="New collection"
+                onAdd={(items) =>
+                  store.addCollections(
+                    items.map((t) => t.text),
+                    collections,
+                  )
+                }
               />
-              <section className="card" aria-label="Tasks">
-                {collectionList(collectionId, 'Add a task')}
-              </section>
-            </>
-          ) : (
-            <p className="lead">This collection was deleted.</p>
-          )}
-        </main>
-      )}
+            </div>
+          </main>
+        )}
+
+        {route.page === 'day' && (
+          <main>
+            <Week day={day} today={today} busy={busyDays} onPick={goDay} />
+            {/* The key stays put at midnight, so half-typed text survives. */}
+            <div className="page" key={day === today ? 'today' : day}>
+              <div className="title">
+                <div>
+                  <h1>{dayName(day, today)}</h1>
+                  <p className="lead">{longDate(day, today)}</p>
+                </div>
+                <div className="day-nav">
+                  {day !== today && (
+                    <button className="button" type="button" onClick={() => goDay(today)}>
+                      Today
+                    </button>
+                  )}
+                  <button
+                    className="round solid"
+                    type="button"
+                    aria-label="Pick a day"
+                    onClick={() => setOpen({ sheet: 'pick-day' })}
+                  >
+                    <Icon name="calendar" />
+                  </button>
+                </div>
+              </div>
+              {dayCard}
+            </div>
+          </main>
+        )}
+
+        {route.page === 'collections' && (
+          <main>
+            <div className="title">
+              <h1>Collections</h1>
+            </div>
+            {collectionCards}
+            <div className="new-collection">
+              <AddForm
+                label="New collection"
+                onAdd={(items) =>
+                  store.addCollections(
+                    items.map((t) => t.text),
+                    collections,
+                  )
+                }
+              />
+            </div>
+          </main>
+        )}
+
+        {route.page === 'collection' && (
+          <main key={collectionId}>
+            <a className="back" href="#/collections">
+              <Icon name="left" />
+              Collections
+            </a>
+            {current || collectionId === UNFILED ? (
+              <>
+                <CollectionTitle
+                  name={current?.name ?? 'Unfiled'}
+                  onRename={current && ((name) => store.renameCollection(current.id, name))}
+                  onDelete={current && (() => setOpen({ sheet: 'delete-collection', collection: current }))}
+                />
+                <DropCard list={`collection:${collectionId}`} label="Tasks">
+                  {collectionList(collectionId, 'Add a task')}
+                </DropCard>
+              </>
+            ) : (
+              <p className="lead">This collection was deleted.</p>
+            )}
+          </main>
+        )}
+      </DragArea>
 
       <footer>
+        <button className="link" type="button" onClick={() => void saveFile(`poof-${today}.txt`, backupText(data, today))}>
+          Download backup
+        </button>
+        <button className="link keys" type="button" onClick={() => setOpen({ sheet: 'shortcuts' })}>
+          Shortcuts
+        </button>
         <button className="link" type="button" onClick={() => void store.signOut()}>
           Sign out
         </button>
@@ -418,6 +501,23 @@ function Main({ uid }: { uid: string }) {
           onMove={(target) => move(open.task, target)}
           onClose={close}
         />
+      )}
+      {open?.sheet === 'search' && (
+        <Sheet title="Search" onClose={close} wide>
+          <Search data={data} collections={collections} today={today} onPick={reveal} />
+        </Sheet>
+      )}
+      {open?.sheet === 'shortcuts' && (
+        <Sheet title="Shortcuts" onClose={close}>
+          <dl className="shortcuts">
+            {SHORTCUTS.map(([key, what]) => (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd>{what}</dd>
+              </div>
+            ))}
+          </dl>
+        </Sheet>
       )}
       {open?.sheet === 'pick-day' && (
         <Sheet title="Pick a day" onClose={close}>
@@ -434,41 +534,45 @@ function Main({ uid }: { uid: string }) {
       {open?.sheet === 'everyday' && (
         <Sheet title="Every day" onClose={close} wide>
           <p className="sheet-text">Choose which days each task shows up.</p>
-          <Sortable
-            items={repeating}
-            label={(t) => t.text}
-            onReorder={(changes) => store.saveOrder('everydayTasks', changes)}
-            className="tasks repeating"
-          >
-            {(task) => (
-              <>
-                <TaskText
-                  text={task.text}
-                  onSave={(text) => store.editEveryday(task.id, text)}
-                  onShift={(by) => store.shiftIndent('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
-                />
-                <IndentButtons
-                  text={task.text}
-                  indent={task.indent ?? 0}
-                  onShift={(by) => store.shiftIndent('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
-                />
-                <Weekdays task={task} />
-                <button
-                  className="link"
-                  type="button"
-                  aria-label={`Remove from every day: ${task.text}`}
-                  onClick={(e) => {
-                    if (isDoubleTap(e)) return
-                    poof(e.currentTarget)
-                    show(`Removed “${task.text}”`, store.removeEveryday(task))
-                  }}
-                >
-                  Remove
-                </button>
-              </>
-            )}
-          </Sortable>
-          <AddForm label="Add an everyday task" onAdd={(text, indent) => store.addEveryday(text, indent, repeating)} nested />
+          <DragArea>
+            <Sortable
+              list="everyday"
+              items={repeating}
+              label={(t) => t.text}
+              onReorder={(changes) => store.saveOrder('everydayTasks', changes)}
+              className="tasks repeating"
+            >
+              {(task, handle) => (
+                <div className="slide">
+                  {handle}
+                  <TaskText
+                    text={task.text}
+                    onSave={(text) => store.editEveryday(task.id, text)}
+                    onShift={(by) => store.shiftIndent('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
+                  />
+                  <IndentButtons
+                    text={task.text}
+                    indent={task.indent ?? 0}
+                    onShift={(by) => store.shiftIndent('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
+                  />
+                  <Weekdays task={task} />
+                  <button
+                    className="link"
+                    type="button"
+                    aria-label={`Remove from every day: ${task.text}`}
+                    onClick={(e) => {
+                      if (isDoubleTap(e)) return
+                      poof(e.currentTarget)
+                      show(`Removed “${task.text}”`, store.removeEveryday(task))
+                    }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              )}
+            </Sortable>
+          </DragArea>
+          <AddForm label="Add an everyday task" onAdd={(items) => added(items, store.addEveryday(items, repeating))} nested />
           {toastArea}
         </Sheet>
       )}
@@ -500,7 +604,7 @@ function Main({ uid }: { uid: string }) {
   )
 }
 
-function Week({ day, today, onPick }: { day: string; today: string; onPick: (day: string) => void }) {
+function Week({ day, today, busy, onPick }: { day: string; today: string; busy: Set<string>; onPick: (day: string) => void }) {
   const week = weekOf(day)
   return (
     <div className="week">
@@ -514,23 +618,9 @@ function Week({ day, today, onPick }: { day: string; today: string; onPick: (day
         <Icon name="left" />
       </button>
       <div className="week-days" role="group" aria-label="Days of the week">
-        {week.map((d) => {
-          const date = parseKey(d)
-          return (
-            <button
-              key={d}
-              type="button"
-              className={d === today ? 'is-today' : undefined}
-              aria-current={d === day ? 'date' : undefined}
-              aria-label={date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-              disabled={d < today}
-              onClick={() => onPick(d)}
-            >
-              <span>{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-              <strong>{date.getDate()}</strong>
-            </button>
-          )
-        })}
+        {week.map((d) => (
+          <DayBox key={d} day={d} today={today} current={d === day} busy={busy.has(d)} onPick={onPick} />
+        ))}
       </div>
       <button className="round" type="button" aria-label="Next week" onClick={() => onPick(addDays(week[0]!, 7))}>
         <Icon name="right" />
@@ -539,7 +629,106 @@ function Week({ day, today, onPick }: { day: string; today: string; onPick: (day
   )
 }
 
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+function DayBox(props: { day: string; today: string; current: boolean; busy: boolean; onPick: (day: string) => void }) {
+  const { day, today, current, busy } = props
+  const { ref, over } = useDropZone('day', `day:${day}`, day < today)
+  const date = parseKey(day)
+  const label = date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`${day === today ? 'is-today' : ''}${busy ? ' busy' : ''}${over ? ' drop' : ''}`}
+      aria-current={current ? 'date' : undefined}
+      aria-label={busy ? `${label}, has tasks` : label}
+      disabled={day < today}
+      onClick={() => props.onPick(day)}
+    >
+      <span>{date.toLocaleDateString('en-US', { weekday: 'short' })}</span>
+      <strong>{date.getDate()}</strong>
+    </button>
+  )
+}
+
+const SHORTCUTS = [
+  ['N', 'New task'],
+  ['T', 'Today'],
+  ['← →', 'Previous or next day, on Days'],
+  ['/ or ⌘K', 'Search'],
+  ['Tab', 'Indent while typing'],
+  ['Shift Tab', 'Outdent while typing'],
+  ['?', 'Show this list'],
+]
+
+type Found = DailyTask | CollectionTask | EverydayTask
+
+function Search(props: { data: store.Data; collections: Collection[]; today: string; onPick: (task: Found) => void }) {
+  const { data, today } = props
+  const [query, setQuery] = useState('')
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const all: Found[] = [
+    ...dailyFirst(data.dailyTasks),
+    ...[...data.everydayTasks].sort(byOrder),
+    ...[...data.collectionTasks].sort(byOrder),
+  ]
+  const found = words.length ? all.filter((t) => words.every((w) => t.text.toLowerCase().includes(w))) : []
+  const where = (t: Found) =>
+    'date' in t
+      ? t.date <= addDays(today, 1)
+        ? dayName(t.date < today ? today : t.date, today)
+        : longDate(t.date, today)
+      : 'collectionId' in t
+        ? (props.collections.find((c) => c.id === t.collectionId)?.name ?? 'Unfiled')
+        : 'Every day'
+  return (
+    <>
+      <form
+        className="add"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (found[0]) props.onPick(found[0])
+        }}
+      >
+        <input
+          data-focus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Find a task"
+          aria-label="Find a task"
+          enterKeyHint="search"
+          autoComplete="off"
+        />
+      </form>
+      <ul className="found" aria-label="Results">
+        {found.slice(0, 50).map((t) => (
+          <li key={t.id}>
+            <button type="button" onClick={() => props.onPick(t)}>
+              <span>{t.text}</span>
+              <small>{where(t)}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {words.length > 0 && !found.length && <p>No tasks match.</p>}
+    </>
+  )
+}
+
+const dailyFirst = (tasks: DailyTask[]) => [...tasks].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : byOrder(a, b)))
+
+// Phones get the share sheet (Save to Files, AirDrop); computers get a download.
+async function saveFile(name: string, text: string) {
+  const file = new File([text], name, { type: 'text/plain' })
+  if (matchMedia('(hover: none)').matches && navigator.canShare?.({ files: [file] })) {
+    await navigator.share({ files: [file] }).catch(() => {})
+    return
+  }
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(file)
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+}
 
 function Weekdays({ task }: { task: EverydayTask }) {
   const days = daysOf(task)
