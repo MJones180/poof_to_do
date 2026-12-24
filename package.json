@@ -12,6 +12,7 @@
     "new-key": "node scripts/new-key.ts",
     "icons": "node scripts/icons.mjs",
     "deploy": "npm test && npm run build && firebase deploy --only hosting,firestore",
+    "deploy:rules": "firebase deploy --only firestore:rules",
     "test:all": "npm test && npm run build:emulator && firebase emulators:exec --config firebase.test.json --project demo-poof --only auth,firestore \"sh scripts/check.sh\""
   },
   "dependencies": {

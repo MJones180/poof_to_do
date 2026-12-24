@@ -1,8 +1,8 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // The only accounts allowed to use this app, each with their own tasks. To add a
-    // person, add their user ID here and deploy. Until this is set, nobody has access.
+    // The only accounts allowed to use this app, each with their own tasks. The
+    // steps are in ADDING-USERS.md. Until this is set, nobody has access.
     function people() { return ['REPLACE_WITH_YOUR_UID']; }
 
     match /users/{uid}/{document=**} {

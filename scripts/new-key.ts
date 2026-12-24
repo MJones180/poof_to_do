@@ -11,5 +11,9 @@ FIREBASE CONSOLE > Authentication > Users > Add user
   Email     ${email}
   Password  ${password}
 
-Only the person using this key should see it. Afterwards, close this window.
+NEXT
+  1. Save the key, then add the user in Firebase with the details above.
+  2. Copy their User UID into the list in firestore.rules.
+  3. Run: npm run deploy:rules
+  Full steps are in ADDING-USERS.md. Close this window when you're done.
 `)
