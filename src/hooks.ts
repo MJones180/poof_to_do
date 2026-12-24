@@ -99,3 +99,40 @@ export function useShortcuts(actions: Record<string, () => void>) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 }
+
+// Up and Down step through the tasks on screen, in the order they appear, along with the
+// boxes for adding more. While editing, stepping away saves, just like clicking away.
+export function useTaskArrows() {
+  useEffect(() => {
+    // Where the last step landed, to carry on from if that task then gets deleted.
+    let last: { el: HTMLElement; index: number; page: string } | undefined
+    const onKey = (e: KeyboardEvent) => {
+      const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+      if (!by || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+      const target = e.target as HTMLElement
+      const inTask = target.closest('.slide')?.querySelector<HTMLElement>('.text')
+      const here = inTask ?? target.closest<HTMLElement>('.add input')
+      if (target.closest('.grip') || (!here && target.closest('input, textarea'))) return
+      if (target instanceof HTMLTextAreaElement) {
+        // In a task that wraps, the arrows move between its lines first.
+        const style = getComputedStyle(target)
+        const wraps = target.clientHeight > parseFloat(style.lineHeight) * 1.5
+        if (wraps && target.selectionStart !== (by < 0 ? 0 : target.value.length)) return
+      }
+      const root = document.querySelector('dialog[open]') ?? document.querySelector('main')
+      const stops = [...(root?.querySelectorAll<HTMLElement>('.slide .text, .add input') ?? [])]
+      let next: number
+      if (here) next = stops.indexOf(here) + by
+      else if (last && !last.el.isConnected && last.page === location.hash) next = by > 0 ? last.index : last.index - 1
+      else if (by > 0) next = 0
+      else return
+      const el = stops[next]
+      if (!el) return
+      e.preventDefault()
+      last = { el, index: next, page: location.hash }
+      el.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}

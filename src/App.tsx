@@ -2,7 +2,7 @@ import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword,
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import * as store from './data'
 import { auth } from './firebase'
-import { useOnline, useRoute, useShortcuts, useToday } from './hooks'
+import { useOnline, useRoute, useShortcuts, useTaskArrows, useToday } from './hooks'
 import {
   addDays,
   backupText,
@@ -170,6 +170,7 @@ function Main({ uid }: { uid: string }) {
   const busyDays = useMemo(() => new Set(data.dailyTasks.map((t) => (t.date < today ? today : t.date))), [data.dailyTasks, today])
   const goDay = (d: string) => go(d > today ? `day/${d}` : 'day')
 
+  useTaskArrows()
   useShortcuts({
     n: () => document.querySelector<HTMLElement>('main .add input')?.focus(),
     t: () => go(route.page === 'day' ? 'day' : ''),
@@ -658,6 +659,8 @@ function DayBox(props: { day: string; today: string; current: boolean; busy: boo
 const SHORTCUTS = [
   ['N', 'New task'],
   ['T', 'Today'],
+  ['↑ ↓', 'Previous or next task'],
+  ['Enter', 'Edit the task you’re on'],
   ['← →', 'Previous or next day, on Days'],
   ['/ or ⌘K', 'Search'],
   ['Tab', 'Indent while typing'],

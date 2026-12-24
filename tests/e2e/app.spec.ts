@@ -543,6 +543,71 @@ test('keyboard shortcuts work, but never while typing', async ({ page, isMobile 
   await expect(page.getByRole('dialog', { name: 'Shortcuts' })).toBeVisible()
 })
 
+test('up and down step through tasks, and Enter edits', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a keyboard')
+  await signIn(page)
+  await add(page, 'one', 'see www.example.com', 'three')
+  await addEveryday(page, 'water')
+  await page.locator('h1').click()
+  const press = (...keys: string[]) => keys.reduce((p, k) => p.then(() => page.keyboard.press(k)), Promise.resolve())
+  const on = (text: string) => expect(page.locator('.text:focus')).toHaveText(text)
+  await press('ArrowDown')
+  await on('water.')
+  await press('ArrowUp') // already at the top
+  await on('water.')
+  await press('ArrowDown', 'ArrowDown')
+  await on('see www.example.com.')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: 'test-results/shots/computer-arrows.png' })
+  await press('ArrowDown', 'ArrowDown')
+  await expect(page.getByLabel('Add a task')).toBeFocused()
+  await press('ArrowUp')
+  await on('three.')
+
+  // Enter edits. Enter again saves and stays put; stepping away saves too.
+  await press('Enter', 'End', 'Backspace')
+  await page.keyboard.type('!')
+  await press('Enter')
+  await on('three!.')
+  await press('ArrowUp', 'Enter')
+  await expect(page.getByLabel('Edit task')).toHaveValue('see www.example.com.')
+  await press('Escape')
+  await on('see www.example.com.')
+  await press('ArrowUp', 'Enter')
+  await page.keyboard.type(' more')
+  await press('ArrowDown')
+  await on('see www.example.com.')
+  await expect(texts(page)).toHaveText(['one. more.', 'see www.example.com.', 'three!.'])
+  await expect
+    .poll(async () => (await server('dailyTasks')).map((t) => t.text).sort())
+    .toEqual(['one. more.', 'see www.example.com.', 'three!.'])
+
+  // Deleting from the keyboard keeps your place.
+  await press('ArrowUp')
+  await on('one. more.')
+  await page.getByRole('button', { name: 'Delete: one. more.' }).focus()
+  await press('Enter')
+  await expect(texts(page)).toHaveText(['see www.example.com.', 'three!.'])
+  await press('ArrowDown')
+  await on('see www.example.com.')
+
+  // A long task that wraps: the arrows move inside it before leaving it.
+  await page.getByLabel('Add a task').fill('long words '.repeat(40))
+  await press('Enter')
+  await expect(texts(page)).toHaveCount(3)
+  await press('ArrowUp')
+  await on('long words '.repeat(40).trim() + '.')
+  await press('Enter', 'ArrowUp')
+  await expect(page.getByLabel('Edit task')).toBeFocused()
+
+  // The everyday popup keeps the arrows to itself.
+  await press('Escape')
+  await page.getByRole('button', { name: 'Edit everyday tasks' }).click()
+  await page.getByRole('dialog').getByRole('textbox').last().focus()
+  await press('ArrowUp')
+  await expect(page.getByRole('dialog').locator('.text:focus')).toHaveText('water.')
+})
+
 test('the backup holds everything', async ({ page, isMobile }) => {
   await signIn(page)
   await add(page, 'trip', ' pack')

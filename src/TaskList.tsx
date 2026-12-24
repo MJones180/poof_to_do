@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type RefObject, type ClipboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { Sortable } from './dnd'
 import { hiddenIn, linkParts, parseList, withNested, type NewTask, type Ordered } from './logic'
 import { Icon, isDoubleTap, poof } from './ui'
@@ -187,18 +187,41 @@ export function AddForm({ label, onAdd, nested }: { label: string; onAdd: (items
   )
 }
 
+// Touch screens have no arrow keys, so there's nothing to stay focused for.
+const hasMouse = () => matchMedia('(hover: hover)').matches
+
 // Links open; everything else in the task starts an edit.
-function Words({ text, tucked, onEdit }: { text: string; tucked?: number; onEdit: () => void }) {
+function Words({ text, tucked, focused, onEdit }: { text: string; tucked?: number; focused: boolean; onEdit: () => void }) {
+  const box = useRef<HTMLElement>(null)
+  // Finishing an edit from the keyboard leaves you on the task, ready for the arrow keys.
+  useEffect(() => {
+    if (focused) box.current?.focus()
+  }, [focused])
   const parts = linkParts(text)
   if (!parts.some((p) => p.href)) {
     return (
-      <button className="text" type="button" title="Edit" data-tucked={tucked || undefined} onClick={onEdit}>
+      <button
+        ref={box as RefObject<HTMLButtonElement>}
+        className="text"
+        type="button"
+        title="Edit"
+        data-tucked={tucked || undefined}
+        onClick={onEdit}
+      >
         {text}
       </button>
     )
   }
   return (
-    <span className="text" title="Edit" data-tucked={tucked || undefined} onClick={onEdit}>
+    <span
+      ref={box}
+      className="text"
+      title="Edit"
+      tabIndex={-1}
+      data-tucked={tucked || undefined}
+      onClick={onEdit}
+      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), onEdit())}
+    >
       {parts.map((p, i) =>
         p.href ? (
           <a key={i} href={p.href} target="_blank" rel="noreferrer" title={p.href} onClick={(e) => e.stopPropagation()}>
@@ -223,8 +246,9 @@ export function TaskText(props: {
 }) {
   const { text, onSave, onShift } = props
   const [draft, setDraft] = useState<string | null>(null)
+  const [stay, setStay] = useState(false)
   if (draft === null) {
-    return <Words text={text} tucked={props.tucked} onEdit={() => setDraft(text)} />
+    return <Words text={text} tucked={props.tucked} focused={stay} onEdit={() => (setStay(false), setDraft(text))} />
   }
   function save() {
     const next = draft!.trim()
@@ -252,6 +276,7 @@ export function TaskText(props: {
           const { selectionStart, selectionEnd } = e.currentTarget
           if (e.key === 'Enter') {
             e.preventDefault()
+            setStay(hasMouse())
             save()
           } else if (e.key === 'Tab' && onShift) {
             e.preventDefault()
@@ -259,6 +284,7 @@ export function TaskText(props: {
           } else if (e.key === 'Escape') {
             e.preventDefault()
             e.stopPropagation()
+            setStay(hasMouse())
             setDraft(null)
           } else if (e.key === 'Backspace' && !selectionStart && !selectionEnd) {
             onShift?.(-1)
