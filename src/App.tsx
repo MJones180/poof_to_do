@@ -14,6 +14,7 @@ import {
   dayName,
   daysOf,
   everydayFor,
+  hasWords,
   shortDate,
   longDate,
   parseKey,
@@ -472,7 +473,7 @@ function Main({ uid }: { uid: string }) {
           {name}
         </a>
       </h2>
-      {collectionList(id, `Add to ${name}`)}
+      {collectionList(id, `Add to ${name.replace(/\.$/, '')}`)}
     </DropCard>
   )
   const collectionCards = (
@@ -1078,7 +1079,7 @@ function CollectionTitle({
   const from = useRef('')
   function save() {
     // Compared with the name when renaming began: it may have changed elsewhere since.
-    if (draft?.trim() && draft.trim() !== from.current) onRename!(draft.trim())
+    if (draft && hasWords(draft) && tidy(draft) !== from.current) onRename!(tidy(draft))
     setDraft(null)
   }
   if (draft !== null) {

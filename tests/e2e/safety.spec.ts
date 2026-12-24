@@ -27,7 +27,10 @@ import {
 const offline = (page: Page, value: boolean) => page.context().setOffline(value)
 const moveTo = async (page: Page, task: string, place: string) => {
   await openMove(page, `${task}`)
-  await page.getByRole('dialog').getByRole('button', { name: place, exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: new RegExp(`^${place}\\.?$`) })
+    .click()
 }
 const names = async () => (await everywhere()).map((t) => t.text.replace(/\.$/, '')).sort()
 async function addCollection(page: Page, name: string) {
@@ -150,7 +153,7 @@ test('a task added offline to a collection deleted elsewhere is kept under Unfil
   await a.getByRole('link', { name: /Unfiled/ }).click({ timeout: 25_000 })
   await expect(texts(a)).toHaveText(['Late addition.'])
   await moveTo(a, 'late addition', 'Safe')
-  await expect.poll(async () => (await server('collections')).map((c) => c.name)).toEqual(['Safe'])
+  await expect.poll(async () => (await server('collections')).map((c) => c.name)).toEqual(['Safe.'])
   expect(await names()).toEqual(['Late addition'])
 })
 
@@ -335,7 +338,7 @@ for (let n = 1; n <= SEEDS; n++) {
         }
       } else if (roll < 85) {
         if (!(await press(page, `Move to: ${text}`))) continue
-        const to = ['Today', 'Tomorrow', 'Books', 'Ideas'][rand(4)]!
+        const to = ['Today', 'Tomorrow', 'Books.', 'Ideas.'][rand(4)]!
         const moved = await page.getByRole('dialog').getByRole('button', { name: to, exact: true }).count()
         await press(page, moved ? to : 'Close')
         await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -422,7 +425,7 @@ for (let n = 1; n <= SEEDS; n++) {
           .sort(),
       ).toEqual(['id', 'indent', 'order', 'text', 'date' in t ? 'date' : 'collectionId'].sort())
     expect((await server('everydayTasks')).map((t) => t.text).sort()).toEqual(['Stretch.', 'Water.'])
-    expect((await server('collections')).map((t) => t.name).sort()).toEqual(['Books', 'Ideas'])
+    expect((await server('collections')).map((t) => t.name).sort()).toEqual(['Books.', 'Ideas.'])
 
     // Every device shows exactly what the server holds.
     const today = await devices[0]!.evaluate(() => new Date().toLocaleDateString('en-CA'))

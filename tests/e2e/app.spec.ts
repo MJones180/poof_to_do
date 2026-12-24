@@ -140,15 +140,15 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await add(page, 'read paper')
   await page.getByRole('link', { name: 'Collections' }).click()
   await page.getByLabel('New collection').click()
-  await page.keyboard.type('Books')
+  await page.keyboard.type('books')
   await page.keyboard.press('Enter')
   await page.keyboard.type('Ideas')
   await page.keyboard.press('Enter')
   const names = page.locator('.collections .name')
-  await expect(names).toHaveText(['Books', 'Ideas'])
+  await expect(names).toHaveText(['Books.', 'Ideas.'])
   await page.waitForTimeout(400)
   await drag(page, 'Ideas', 'Books')
-  await expect(names).toHaveText(['Ideas', 'Books'])
+  await expect(names).toHaveText(['Ideas.', 'Books.'])
 
   await page.getByRole('link', { name: 'Days' }).click()
   await openMove(page, 'read paper')
@@ -159,9 +159,9 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await page.getByRole('link', { name: /Books/ }).click()
   await expect(texts(page)).toHaveText(['Read paper.'])
   await page.getByRole('button', { name: 'Rename' }).click()
-  await page.getByLabel('Collection name').fill('Reading')
+  await page.getByLabel('Collection name').fill('reading')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'Reading' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Reading.', exact: true })).toBeVisible()
 
   await openMove(page, 'read paper')
   await page.getByRole('button', { name: 'Today' }).click()
@@ -172,7 +172,7 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await expect(texts(page)).toHaveText(['Goes too.'])
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('button', { name: 'Delete collection' }).click()
-  await expect(names).toHaveText(['Ideas'])
+  await expect(names).toHaveText(['Ideas.'])
   await page.getByRole('link', { name: 'Days' }).click()
   await expect(texts(page)).toHaveText(['Read paper.'])
 })
@@ -361,7 +361,7 @@ test('the main page shows Today and every collection, ready to use', async ({ pa
   await expect(page.getByRole('region', { name: 'Ideas' }).locator('.text')).toHaveText(['Dune.', 'Sequel.'])
 })
 
-const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
+const region = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}\\.?$`) })
 async function dragTo(page: Page, name: string, target: Locator, at: 'top' | 'middle' | 'end' = 'middle') {
   await page.evaluate(() => {
     const w = window as unknown as { at?: number[] }

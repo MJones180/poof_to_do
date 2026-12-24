@@ -59,7 +59,12 @@ function read(id: string, { movedText, ...fields }: DocumentData) {
   const words = text === undefined ? {} : { text: unseal(text) }
   const name = fields.name === undefined ? {} : { name: unseal(fields.name) }
   if (words.text === null || name.name === null) return null
-  return { ...fields, id, ...name, ...(words.text === undefined ? {} : { text: tidy(words.text) }) }
+  return {
+    ...fields,
+    id,
+    ...(name.name === undefined ? {} : { name: tidy(name.name) }),
+    ...(words.text === undefined ? {} : { text: tidy(words.text) }),
+  }
 }
 
 export function useData(uid: string) {
@@ -185,7 +190,7 @@ export const addCollectionTasks = (items: NewTask[], collectionId: string, list:
 
 export function addCollections(names: string[], list: Ordered[]) {
   const order = nextOrder(list)
-  names.forEach((name, i) => send(setDoc(doc(col('collections')), locked({ name, order: order + i }))))
+  names.forEach((name, i) => send(setDoc(doc(col('collections')), locked({ name: tidy(name), order: order + i }))))
 }
 
 // Tucks nested tasks away, or brings them back when the list is empty.

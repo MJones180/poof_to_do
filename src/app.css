@@ -136,9 +136,9 @@ main, .page { animation: arrive .4s var(--ease); }
 .when { grid-area: 2 / 2 / auto / span 2; justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin: -8px 0 6px -10px; text-align: left; }
 .when .icon { width: 16px; height: 16px; transition: transform .2s; }
 .when[aria-expanded=true] .icon { transform: rotate(180deg); }
-.repeating .slide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.repeating .slide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; padding-block: 8px 4px; }
 .repeating .link { padding-inline: 10px; }
-.repeating .remove { margin-right: 8px; }
+.repeating .remove { margin-right: 14px; }
 .schedule { grid-area: 3 / 2 / auto / span 2; display: grid; gap: 14px; padding: 4px 18px 18px 0; }
 .range, .dates { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .date { height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--surface); color: var(--link); font: 700 15px/1 var(--heading); }
@@ -225,7 +225,7 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 
 /* Collections */
 .divider { margin: clamp(40px, 6vw, 64px) 0 24px; }
-.collections { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.collections { display: grid; gap: 20px; }
 .unfiled { margin-top: 20px; }
 .collections > .row > .grip { position: absolute; z-index: 1; top: 25px; left: 18px; }
 .collections h2 { padding-left: 30px; margin-bottom: 14px; font-size: 24px; }
@@ -373,9 +373,6 @@ h3 + .choices { margin-top: 12px; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes dim { from { opacity: 0; } }
 
-@media (max-width: 820px) {
-  .collections { grid-template-columns: 1fr; }
-}
 @media (max-width: 640px) {
   body { font-size: 17px; }
   #root { width: calc(100% - 40px); }

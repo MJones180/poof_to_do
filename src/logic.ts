@@ -50,7 +50,7 @@ export function longDate(key: string, today: string): string {
   })
 }
 
-// Every task starts with a capital and ends with one period.
+// Every task and collection name starts with a capital and ends with one period.
 export function tidy(text: string): string {
   const trimmed = text.trim().replace(/\s+\.$/, '.')
   // Left alone: web addresses, and names that are cased on purpose, like iPhone.
@@ -339,7 +339,7 @@ export function backupText(
     ...days.map((d) => section(d, dailyFor(data.dailyTasks, d, today))),
     ...[...data.collections].sort(byOrder).map((c) =>
       section(
-        c.name.toUpperCase(),
+        c.name.replace(/\.$/, '').toUpperCase(),
         data.collectionTasks.filter((t) => t.collectionId === c.id),
       ),
     ),
