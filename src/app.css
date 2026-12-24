@@ -340,8 +340,11 @@ footer { padding-bottom: 88px; margin-left: -8px; }
 /* Sign in */
 .signin { width: min(400px, 100%); margin: auto; flex: none; }
 .signin form { display: grid; gap: 18px; margin-top: 32px; }
-.signin label { display: grid; gap: 6px; font-weight: 500; font-size: 16px; }
-.signin input { height: 54px; padding: 0 22px; border: 0; border-radius: 27px; background: var(--surface); font-size: 18px; font-weight: 400; }
+.key { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.key legend { padding: 0 0 8px; font-weight: 500; font-size: 16px; }
+.key input { width: 100%; min-width: 0; height: 54px; padding: 0; border: 0; border-radius: 18px; background: var(--surface); font: 500 17px/1 ui-monospace, Menlo, monospace; text-align: center; }
+.key input:focus-visible { outline-offset: 0; }
+.key .key-whole { position: absolute; inset: auto 0 0; z-index: -1; opacity: 0; pointer-events: none; }
 .signin .button { margin-top: 10px; }
 .signin p { margin: 16px 0; }
 .message { min-height: 1.6em; text-align: center; }

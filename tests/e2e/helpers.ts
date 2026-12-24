@@ -34,7 +34,7 @@ export const test = base.extend<{ account: void }>({
 
 export async function signIn(page: Page) {
   await page.goto('/')
-  await page.getByLabel('Your key').fill(key)
+  await page.getByLabel('Part 1 of 5').fill(key)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
 }

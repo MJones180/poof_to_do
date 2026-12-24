@@ -9,6 +9,8 @@ A to-do app for a few people, each with their own private list. Tasks are create
 - `src/crypto.ts`: keys, and locking tasks before they leave the device
 - `firestore.rules`: the list of accounts allowed in
 
+`npm run dev` opens the app at http://localhost:5199 with your real tasks, so edits there are real. It needs `.env.local` (see `.env.example`).
+
 `npm run deploy` tests, builds and publishes. `npm run test:all` runs every test (needs Java 25).
 
 To give someone access, follow [ADDING-USERS.md](ADDING-USERS.md).

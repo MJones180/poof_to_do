@@ -2,6 +2,7 @@ import { onAuthStateChanged, signInWithEmailAndPassword, type User } from 'fireb
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react'
 import { cleanKey, deriveFrom, forgetLock, loadLock, saveLock, setLock } from './crypto'
 import * as store from './data'
+import { KeyInput } from './KeyInput'
 import { auth } from './firebase'
 import { rowKeys, useOnline, useRoute, useShortcuts, useTaskArrows, useToday } from './hooks'
 import {
@@ -53,8 +54,9 @@ function SignIn({ onDone }: { onDone: () => void }) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    if (typed.replace(/-/g, '').length < 25) return setMessage('Fill in all five parts of your key.')
     const key = cleanKey(typed)
-    if (!key) return setMessage('That key has a typo or is missing part.')
+    if (!key) return setMessage('That key has a typo. Check each part.')
     setBusy(true)
     setMessage('')
     const { email, password, lock } = deriveFrom(key)
@@ -84,16 +86,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
       <form onSubmit={(e) => void submit(e)}>
         {/* Password managers want a name to save the key under. */}
         <input type="text" name="username" autoComplete="username" value="Poof" readOnly hidden />
-        <label>
-          Your key
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-          />
-        </label>
+        <KeyInput onChange={setTyped} />
         <button className="button" disabled={busy}>
           Sign in
         </button>

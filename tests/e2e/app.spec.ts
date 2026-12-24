@@ -907,14 +907,54 @@ test('every task starts with a capital', async ({ page }) => {
   await expect.poll(async () => (await server('dailyTasks')).map((t) => t.text)).toContain('Milk.')
 })
 
+test('the key goes into five boxes', async ({ page }) => {
+  await page.goto('/')
+  const boxes = page.getByRole('group', { name: 'Your key' }).getByRole('textbox')
+  const values = () => boxes.evaluateAll((all) => all.map((el) => (el as HTMLInputElement).value))
+  const paste = (i: number, text: string) =>
+    boxes.nth(i).evaluate((el, text) => {
+      const data = new DataTransfer()
+      data.setData('text/plain', text)
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+    }, text)
+  const key = 'abcde-fgh12-34567-89jkm-npqrs'
+  await expect(boxes).toHaveCount(5)
+  await expect(boxes.first()).toBeFocused()
+  // Typing flows from box to box, with or without the dashes.
+  await page.keyboard.type(key.toUpperCase())
+  expect(await values()).toEqual(key.split('-'))
+  await page.waitForTimeout(200)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-key.png` })
+  // Backspace flows back.
+  for (let i = 0; i < 7; i++) await page.keyboard.press('Backspace')
+  expect(await values()).toEqual(['abcde', 'fgh12', '34567', '89j', ''])
+  // Fixing one box leaves the others alone, and a full box takes no more.
+  await boxes.nth(1).fill('zzzzz')
+  await boxes.nth(1).press('x')
+  expect(await values()).toEqual(['abcde', 'zzzzz', '34567', '89j', ''])
+  // A whole key fills everything, whichever box it's pasted into.
+  await paste(3, ` ${key}\n`)
+  expect(await values()).toEqual(key.split('-'))
+  // Part of a key fills from that box on.
+  await paste(3, '11111-222')
+  expect(await values()).toEqual(['abcde', 'fgh12', '34567', '11111', '222'])
+  // Password managers fill the unseen box, and read the whole key from it.
+  await page.locator('input[type=password]').fill(key, { force: true })
+  expect(await values()).toEqual(key.split('-'))
+  await expect(page.locator('input[type=password]')).toHaveValue(key)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
 test('a typo or an unknown key is turned away', async ({ page }) => {
   await page.goto('/')
   const enter = async (typed: string) => {
-    await page.getByLabel('Your key').fill(typed)
+    await page.getByLabel('Part 1 of 5').fill(typed)
     await page.getByRole('button', { name: 'Sign in' }).click()
   }
   await enter('hello')
-  await expect(page.getByRole('status')).toHaveText('That key has a typo or is missing part.')
+  await expect(page.getByRole('status')).toHaveText('Fill in all five parts of your key.')
+  await enter('hello'.repeat(5))
+  await expect(page.getByRole('status')).toHaveText('That key has a typo. Check each part.')
   await enter(newKey())
   await expect(page.getByRole('status')).toHaveText('That key doesn’t match an account.')
   expect(await page.evaluate(() => localStorage.getItem('poof-lock'))).toBeNull()
@@ -983,7 +1023,7 @@ test('signing out hides everything', async ({ page }) => {
 test('screenshots', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: `test-results/shots/${info.project.name}-${name}.png` })
   await page.goto('/')
-  await expect(page.getByLabel('Your key')).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Your key' })).toBeVisible()
   await page.waitForTimeout(500)
   await shot('signin')
   await signIn(page)
