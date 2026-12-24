@@ -144,10 +144,28 @@ main, .page { animation: arrive .4s var(--ease); }
 .date { height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--surface); color: var(--link); font: 700 15px/1 var(--heading); }
 .date[aria-expanded=true] { background: var(--accent); color: var(--on-accent); }
 .schedule .calendar { max-width: 360px; margin-top: 0; }
-.schedule select { height: 38px; padding: 0 34px 0 16px; border: 0; border-radius: 19px; appearance: none; background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231D4E89' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat; color: var(--link); font: 700 15px/1 var(--heading); cursor: pointer; }
+.sheet select { max-width: 100%; text-overflow: ellipsis; height: 38px; padding: 0 34px 0 16px; border: 0; border-radius: 19px; appearance: none; background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231D4E89' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat; color: var(--link); font: 700 15px/1 var(--heading); cursor: pointer; }
 .weekdays { display: flex; gap: 6px; }
 .weekdays button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--field); color: var(--link); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s, box-shadow .2s; }
 .weekdays button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+
+/* Categories of daily tasks */
+.group + .group { margin-top: 6px; }
+.group h3 { display: flex; align-items: baseline; gap: 10px; margin: 12px 0 0; font-size: 16px; color: var(--link); }
+.group h3 small { font: 400 15px/1.4 var(--body); }
+.everyday .group h3 + .tasks { margin-top: 2px; }
+.category { border-radius: 24px; }
+.categories { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.categories:not(:empty) { margin-block: 10px 20px; }
+.categories .category { padding: 8px 18px 6px; background: color-mix(in srgb, var(--surface) 65%, transparent); }
+.categories .tasks:not(:empty) { margin-bottom: 4px; }
+.categories .repeating .remove { margin-right: 6px; }
+.category-head { display: flex; align-items: center; min-height: 44px; margin-left: -10px; }
+.category-head .text { font: 700 17px/1.4 var(--heading); color: var(--link); }
+.category-head .link { flex: none; margin-right: -4px; padding-inline: 10px; }
+.empty { padding: 0 0 12px 30px; font-size: 16px; color: var(--link); }
+.add-to { display: flex; align-items: center; gap: 10px; margin: 12px 0 0 22px; font-size: 16px; }
+.new-category { margin-top: 20px; }
 
 /* Lists */
 .tasks, .collections { margin: 0; padding: 0; list-style: none; }
@@ -195,7 +213,7 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 .editing::after { content: attr(data-value) " "; visibility: hidden; white-space: pre-wrap; }
 .editing::after, .editing textarea { grid-area: 1 / 1; overflow-wrap: anywhere; }
 .editing textarea { margin: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; resize: none; overflow: hidden; }
-.row:has(textarea) { box-shadow: 0 0 0 3px var(--primary-1); }
+.row:has(> .slide textarea) { box-shadow: 0 0 0 3px var(--primary-1); }
 .grip {
   flex: none;
   display: grid;
@@ -279,6 +297,8 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
   .tasks .row:hover .round, .tasks .round:focus-visible, .tasks .row:has(:focus-visible) .round { opacity: 1; }
   .tasks .row:hover .round:disabled { opacity: .35; }
   .collections > .row:hover > .grip { opacity: .45; }
+  .category-head > .grip { opacity: 0; }
+  .category-head:hover > .grip { opacity: 1; }
   .tasks .row:hover .grip, .grip:focus-visible, .collections > .row > .grip:hover { opacity: 1; }
   .round:not(:disabled):hover { background: var(--hover); color: var(--on-hover); }
   nav a:hover { background: var(--surface); }
@@ -288,7 +308,7 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 
 /* iPhones zoom the page in on anything smaller. */
 @media (hover: none) {
-  .schedule select { font-size: 16px; }
+  .sheet select { font-size: 16px; }
 }
 
 /* On touch screens swiping replaces them. They stay available to VoiceOver. */
@@ -315,7 +335,8 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 .sheet:focus { outline: 0; }
 .sheet.wide { width: min(600px, 100% - 40px); }
 .sheet .add { background: var(--surface); }
-.sheet .weekdays button:not([aria-pressed=true]), .schedule select { background-color: var(--surface); }
+.sheet .weekdays button:not([aria-pressed=true]), .sheet select { background-color: var(--surface); }
+.sheet .add-new:not(:hover, :focus-within) { background: none; }
 .sheet .toast-area { position: static; margin-top: 16px; }
 .sheet .toast-area:empty { display: none; }
 .sheet-indent { display: flex; align-items: center; margin-top: 20px; }

@@ -661,7 +661,9 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   // The everyday popup keeps the arrows to itself.
   await press('Escape')
   await page.getByRole('button', { name: 'Edit daily tasks' }).click()
-  await page.getByRole('dialog').getByRole('textbox').last().focus()
+  await page.getByLabel('New category').focus()
+  await press('ArrowUp')
+  await expect(page.getByLabel('Add a daily task')).toBeFocused()
   await press('ArrowUp')
   await expect(page.getByRole('dialog').locator('.text:focus')).toHaveText('Water.')
 })
@@ -689,7 +691,7 @@ test('the outlined task: type to edit, delete, indent, reorder, move', async ({ 
   await on('Two.')
 
   const indentOf = (n: number) =>
-    expect.poll(async () => (await server('dailyTasks')).find((t) => t.text === 'Two.')!.indent).toBe(n)
+    expect.poll(async () => (await server('dailyTasks')).find((t) => t.text === 'Two.')?.indent).toBe(n)
   for (const [key, n] of [
     ['Tab', 1],
     ['Tab', 2],

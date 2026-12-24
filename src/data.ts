@@ -19,8 +19,10 @@ import { forgetDrafts, forgetLock, seal, unseal } from './crypto'
 import { auth, db } from './firebase'
 import {
   between,
+  capital,
   nextOrder,
   tidy,
+  type Category,
   type Collection,
   type CollectionTask,
   type DailyTask,
@@ -34,6 +36,7 @@ const EMPTY = {
   dailyTasks: [] as DailyTask[],
   everydayTasks: [] as EverydayTask[],
   everydayDismissals: [] as Dismissal[],
+  dailyCategories: [] as Category[],
   collections: [] as Collection[],
   collectionTasks: [] as CollectionTask[],
 }
@@ -47,6 +50,7 @@ const ref = (kind: Kind, id: string) => doc(col(kind), id)
 // ---- Reading ----
 
 // These hold a person's own words. They are locked on the way out and unlocked on the way in.
+const NAMED: Kind[] = ['collections', 'dailyCategories']
 const WORDS = ['text', 'movedText', 'name']
 const locked = <T extends object>(fields: T): T =>
   Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, WORDS.includes(k) && typeof v === 'string' ? seal(v) : v])) as T
@@ -59,11 +63,11 @@ function read(kind: Kind, id: string, { movedText, ...fields }: DocumentData) {
   const words = text === undefined ? {} : { text: unseal(text) }
   const name = fields.name === undefined ? {} : { name: unseal(fields.name) }
   if (words.text === null || name.name === null) return null
-  if (kind !== 'everydayDismissals' && (kind === 'collections' ? name.name : words.text) === undefined) return null
+  if (kind !== 'everydayDismissals' && (NAMED.includes(kind) ? name.name : words.text) === undefined) return null
   return {
     ...fields,
     id,
-    ...(name.name === undefined ? {} : { name: tidy(name.name) }),
+    ...(name.name === undefined ? {} : { name: kind === 'dailyCategories' ? capital(name.name) : tidy(name.name) }),
     ...(words.text === undefined ? {} : { text: tidy(words.text) }),
   }
 }
@@ -115,7 +119,8 @@ export function useData(uid: string) {
       stops.forEach((stop) => stop())
     }
   }, [uid])
-  const ready = (Object.keys(EMPTY) as Kind[]).every((kind) => data[kind])
+  // Categories only add headings, so nothing waits for them.
+  const ready = (Object.keys(EMPTY) as Kind[]).every((kind) => data[kind] || kind === 'dailyCategories')
   const waiting = ready && !reached && Object.values(data).every((list) => !list.length)
   return { data: { ...EMPTY, ...data }, ready, waiting, denied, unreadable: Object.values(unreadable).reduce((a, b) => a + b, 0) }
 }
@@ -182,11 +187,11 @@ function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items:
 }
 
 export const addDaily = (items: NewTask[], date: string, list: Ordered[]) => addAll('dailyTasks', items, { date }, list)
-export const addEveryday = (items: NewTask[], list: Ordered[]) =>
+export const addEveryday = (items: NewTask[], list: Ordered[], place: { categoryId?: string }) =>
   addAll(
     'everydayTasks',
     items.map((t) => ({ ...t, indent: 0 })),
-    {},
+    place,
     list,
   )
 export const addCollectionTasks = (items: NewTask[], collectionId: string, list: Ordered[]) =>
@@ -195,6 +200,17 @@ export const addCollectionTasks = (items: NewTask[], collectionId: string, list:
 export function addCollections(names: string[], list: Ordered[]) {
   const order = nextOrder(list)
   names.forEach((name, i) => send(setDoc(doc(col('collections')), locked({ name: tidy(name), order: order + i }))))
+}
+
+export function addCategories(names: string[], list: Ordered[]) {
+  const order = nextOrder(list)
+  names.forEach((name, i) => send(setDoc(doc(col('dailyCategories')), locked({ name: capital(name), order: order + i }))))
+}
+
+// Its tasks aren't touched. They show up without a category, and go back under it on undo.
+export function removeCategory({ id, ...fields }: Category) {
+  send(deleteDoc(ref('dailyCategories', id)))
+  return () => send(setDoc(ref('dailyCategories', id), locked(fields)))
 }
 
 // Tucks nested tasks away, or brings them back when the list is empty.

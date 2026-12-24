@@ -11,7 +11,9 @@ export type Repeat = {
   start?: string // first and last date it shows up
   end?: string
 }
-export type EverydayTask = Ordered & Repeat & { text: string }
+export type EverydayTask = Ordered & Repeat & { text: string; categoryId?: string }
+// A heading that daily tasks can sit under. It lives on its own, whatever happens to them.
+export type Category = Ordered & { name: string }
 export type Dismissal = { id: string; everydayTaskId: string; date: string }
 export type Collection = Ordered & { name: string }
 export type CollectionTask = Ordered & { text: string; collectionId: string }
@@ -52,12 +54,16 @@ export function longDate(key: string, today: string): string {
 
 // Every task and collection name starts with a capital and ends with one period.
 export function tidy(text: string): string {
-  const trimmed = text.trim().replace(/\s+\.$/, '.')
+  const words = capital(text.trim().replace(/\s+\.$/, '.'))
+  return /[.…]$/.test(words) ? words : `${words}.`
+}
+
+export function capital(text: string): string {
+  const trimmed = text.trim()
   // Left alone: web addresses, and names that are cased on purpose, like iPhone.
-  const capital = /^(https?:|www\.)/i.test(trimmed)
+  return /^(https?:|www\.)/i.test(trimmed)
     ? trimmed
     : trimmed.replace(/^([^\p{L}\p{N}]*)(\p{Ll})(?!\p{Lu})/u, (_, before: string, first: string) => before + first.toUpperCase())
-  return /[.…]$/.test(capital) ? capital : `${capital}.`
 }
 
 // False once everything but the closing period has been cleared away.
@@ -75,6 +81,15 @@ export function dailyFor(tasks: DailyTask[], day: string, today: string): DailyT
 export function everydayFor(tasks: EverydayTask[], dismissals: Dismissal[], day: string): EverydayTask[] {
   const gone = new Set(dismissals.filter((d) => d.date === day).map((d) => d.everydayTaskId))
   return tasks.filter((t) => !gone.has(t.id) && occursOn(t, day)).sort(byOrder)
+}
+
+// Tasks under each category, in order. The first group holds those without one, which
+// includes any whose category was removed.
+export function groupDaily(tasks: EverydayTask[], categories: Category[]): { id: string; name: string; tasks: EverydayTask[] }[] {
+  const sorted = [...categories].sort(byOrder)
+  const known = new Set(sorted.map((c) => c.id))
+  const inGroup = (id: string) => tasks.filter((t) => (t.categoryId && known.has(t.categoryId) ? t.categoryId : '') === id)
+  return [{ id: '', name: '' }, ...sorted].map(({ id, name }) => ({ id, name, tasks: inGroup(id) }))
 }
 
 export function occursOn(task: Repeat, day: string): boolean {
@@ -321,7 +336,13 @@ export function linkParts(text: string): Part[] {
 
 // Plain text. Any list in it can be pasted straight back into Poof.
 export function backupText(
-  data: { dailyTasks: DailyTask[]; everydayTasks: EverydayTask[]; collections: Collection[]; collectionTasks: CollectionTask[] },
+  data: {
+    dailyTasks: DailyTask[]
+    everydayTasks: EverydayTask[]
+    dailyCategories?: Category[]
+    collections: Collection[]
+    collectionTasks: CollectionTask[]
+  },
   today: string,
 ): string {
   const lines = (tasks: (Ordered & Repeat & { text: string })[]) =>
@@ -335,7 +356,9 @@ export function backupText(
   const stray = data.collectionTasks.filter((t) => !known.has(t.collectionId))
   return [
     `Poof backup, ${today}\n`,
-    section('DAILY', data.everydayTasks),
+    ...groupDaily(data.everydayTasks, data.dailyCategories ?? []).map((g) =>
+      section(g.id ? `DAILY: ${g.name.toUpperCase()}` : 'DAILY', g.tasks),
+    ),
     section('TODAY', dailyFor(data.dailyTasks, today, today)),
     ...days.map((d) => section(d, dailyFor(data.dailyTasks, d, today))),
     ...[...data.collections].sort(byOrder).map((c) =>

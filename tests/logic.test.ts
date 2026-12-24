@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { cleanKey, deriveFrom, newKey, seal, setLock, unseal } from '../src/crypto'
 import {
+  capital,
+  groupDaily,
   describeRepeat,
   occursOn,
   stepOrder,
@@ -288,5 +290,26 @@ describe('keys', () => {
     expect(unseal(damaged)).toBeNull()
     setLock(deriveFrom(cleanKey(newKey())!).lock)
     expect([...sealed, 'Milk.', 'v1.', 'v1.???'].map(unseal)).toEqual(Array(9).fill(null))
+  })
+})
+
+describe('daily categories', () => {
+  const task = (id: string, order: number, categoryId?: string) => ({ id, order, text: `${id}.`, categoryId })
+  const am = { id: 'am', order: 2, name: 'Morning' }
+  const pm = { id: 'pm', order: 1, name: 'Evening' }
+  it('groups tasks, and keeps the ones whose category is gone', () => {
+    const groups = groupDaily([task('a', 1), task('b', 2, 'am'), task('c', 3, 'deleted')], [am, pm])
+    expect(groups.map((g) => [g.name, g.tasks.map((t) => t.id)])).toEqual([
+      ['', ['a', 'c']],
+      ['Evening', []],
+      ['Morning', ['b']],
+    ])
+  })
+  it('names them without a period', () => {
+    expect(capital(' morning ')).toBe('Morning')
+  })
+  it('a single day reads as one date, unless the task never falls on it', () => {
+    expect(describeRepeat({ start: '2026-12-28', end: '2026-12-28' })).toBe('Dec 28 only')
+    expect(describeRepeat({ days: [2], start: '2026-12-28', end: '2026-12-28' })).toBe('Tue, Dec 28 to Dec 28')
   })
 })

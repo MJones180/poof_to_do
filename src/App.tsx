@@ -1,5 +1,5 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, type User } from 'firebase/auth'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { cleanKey, deriveFrom, forgetLock, loadLock, saveLock, setLock } from './crypto'
 import * as store from './data'
 import { KeyInput } from './KeyInput'
@@ -8,13 +8,17 @@ import { rowKeys, useOnline, useRoute, useShortcuts, useTaskArrows, useToday } f
 import {
   addDays,
   backupText,
+  between,
+  capital,
   byOrder,
   dailyFor,
   describeRepeat,
   dayName,
   daysOf,
   everydayFor,
+  groupDaily,
   hasWords,
+  nextOrder,
   shortDate,
   longDate,
   parseKey,
@@ -27,6 +31,7 @@ import {
   WEEKDAYS,
   weekOf,
   withNested,
+  type Category,
   type Collection,
   type CollectionTask,
   type DailyTask,
@@ -196,6 +201,11 @@ function Main({ uid }: { uid: string }) {
     [data.everydayTasks, data.everydayDismissals, day],
   )
   const repeating = useMemo(() => [...data.everydayTasks].sort(byOrder), [data.everydayTasks])
+  const groups = useMemo(() => groupDaily(repeating, data.dailyCategories), [repeating, data.dailyCategories])
+  const categories = useMemo(() => [...data.dailyCategories].sort(byOrder), [data.dailyCategories])
+  // Where new daily tasks go. Falls back to no category if that one is removed.
+  const [picked, setPicked] = useState('')
+  const addTo = categories.some((c) => c.id === picked) ? picked : ''
   const collections = useMemo(() => [...data.collections].sort(byOrder), [data.collections])
   const byCollection = useMemo(() => {
     const lists = new Map<string, CollectionTask[]>(data.collections.map((c) => [c.id, []]))
@@ -297,6 +307,18 @@ function Main({ uid }: { uid: string }) {
     const text = tidy(words)
     if (text !== task.text && auth.currentUser?.uid === uid)
       show(`Edited “${text}”`, change('everydayTasks', [{ id: task.id, text }]), 'edit')
+  }
+
+  // Dropped from one category into another, above a task or at the end.
+  function recategorize(taskId: string, list: string, beforeId?: string) {
+    const categoryId = list.slice(list.indexOf(':') + 1)
+    const there = groups.find((g) => g.id === categoryId)?.tasks ?? []
+    const at = beforeId ? there.findIndex((t) => t.id === beforeId) : -1
+    const order = (at < 0 ? null : between(there[at - 1]?.order, there[at]!.order, 1))?.[0] ?? nextOrder(there)
+    remember(change('everydayTasks', [{ id: taskId, categoryId: categoryId || undefined, order }]))
+  }
+  function dropCategory(category: Category) {
+    show(`Removed “${category.name}”, kept its tasks`, store.removeCategory(category))
   }
 
   // The open task as it is now, with what's nested under it.
@@ -407,18 +429,32 @@ function Main({ uid }: { uid: string }) {
             Edit
           </button>
         </div>
-        {everyday.length > 0 && (
-          <ul className="tasks" style={depth(everyday)}>
-            {everyday.map((task) => (
-              <li className="row" key={task.id} style={level(task)}>
-                <Slide onLeft={() => dismiss(task)} onKeyDown={rowKeys({ onDelete: () => dismiss(task) })}>
-                  <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
-                  <DeleteButton label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
-                </Slide>
-              </li>
-            ))}
-          </ul>
-        )}
+        {everyday.length > 0 &&
+          groupDaily(everydayFor(data.everydayTasks, [], day), data.dailyCategories).map((group) => {
+            // A category stays put while its tasks are cleared, but only on days it has some.
+            const left = group.tasks.filter((t) => everyday.includes(t))
+            if (!group.tasks.length) return null
+            return (
+              <div key={group.id} className="group" role={group.id ? 'group' : undefined} aria-label={group.name || undefined}>
+                {group.id && (
+                  <h3>
+                    {group.name}
+                    {!left.length && <small>Finished</small>}
+                  </h3>
+                )}
+                <ul className="tasks" style={depth(left)}>
+                  {left.map((task) => (
+                    <li className="row" key={task.id} style={level(task)}>
+                      <Slide onLeft={() => dismiss(task)} onKeyDown={rowKeys({ onDelete: () => dismiss(task) })}>
+                        <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
+                        <DeleteButton label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
+                      </Slide>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )
+          })}
         {!everyday.length && everydayFor(data.everydayTasks, [], day).length > 0 && (
           <p className="finished">All daily tasks finished</p>
         )}
@@ -504,6 +540,42 @@ function Main({ uid }: { uid: string }) {
       </Sortable>
       {tasksIn(UNFILED).length > 0 && <div className="collections unfiled">{collectionCard(UNFILED, 'Unfiled')}</div>}
     </>
+  )
+  const dailyRows = (group: { id: string; tasks: EverydayTask[] }) => (
+    <Sortable
+      list={`daily:${group.id}`}
+      items={group.tasks}
+      label={(t) => t.text}
+      onReorder={(changes) => saveOrder('everydayTasks', changes)}
+      className="tasks repeating"
+    >
+      {(task, handle) => (
+        <div
+          className="slide"
+          onKeyDown={rowKeys({
+            onStep: (by) => saveOrder('everydayTasks', stepOrder(group.tasks, group.tasks.indexOf(task), by)),
+          })}
+        >
+          {handle}
+          <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
+          <Schedule
+            task={task}
+            today={today}
+            categories={categories}
+            onCategory={(id) => remember(change('everydayTasks', [{ id: task.id, categoryId: id || undefined }]))}
+            onChange={(repeat) => remember(change('everydayTasks', [{ id: task.id, ...repeat }]))}
+          />
+          <button
+            className="link remove"
+            type="button"
+            aria-label={`Remove from daily: ${task.text}`}
+            onClick={() => setOpen({ sheet: 'remove-daily', task })}
+          >
+            Remove
+          </button>
+        </div>
+      )}
+    </Sortable>
   )
   // Shown inside the everyday popup while it's open, since nothing behind a popup can be clicked.
   const toastArea = (
@@ -732,41 +804,71 @@ function Main({ uid }: { uid: string }) {
       {open?.sheet === 'everyday' && (
         <Sheet title="Daily" onClose={close} wide>
           <p className="sheet-text">These come back on their own. Tap the schedule under a task to change when.</p>
-          <DragArea>
+          <DragArea onDropInto={recategorize}>
+            {groups[0]!.tasks.length > 0 && <DailyGroup id="">{dailyRows(groups[0]!)}</DailyGroup>}
             <Sortable
-              list="everyday"
-              items={repeating}
-              label={(t) => t.text}
-              onReorder={(changes) => saveOrder('everydayTasks', changes)}
-              className="tasks repeating"
+              list="cards"
+              items={categories}
+              label={(c) => c.name}
+              onReorder={(changes) => saveOrder('dailyCategories', changes)}
+              className="categories"
             >
-              {(task, handle) => (
-                <div
-                  className="slide"
-                  onKeyDown={rowKeys({
-                    onStep: (by) => saveOrder('everydayTasks', stepOrder(repeating, repeating.indexOf(task), by)),
-                  })}
-                >
-                  {handle}
-                  <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
-                  <Schedule
-                    task={task}
-                    today={today}
-                    onChange={(repeat) => remember(change('everydayTasks', [{ id: task.id, ...repeat }]))}
-                  />
-                  <button
-                    className="link remove"
-                    type="button"
-                    aria-label={`Remove from daily: ${task.text}`}
-                    onClick={() => setOpen({ sheet: 'remove-daily', task })}
-                  >
-                    Remove
-                  </button>
-                </div>
-              )}
+              {(category, handle) => {
+                const group = groups.find((g) => g.id === category.id)!
+                return (
+                  <DailyGroup id={category.id} name={category.name}>
+                    <div className="category-head">
+                      {handle}
+                      <TaskText
+                        text={category.name}
+                        label="Edit category"
+                        onSave={(name) => {
+                          if (capital(name) !== category.name && auth.currentUser?.uid === uid)
+                            remember(change('dailyCategories', [{ id: category.id, name: capital(name) }]))
+                        }}
+                      />
+                      <button
+                        className="link"
+                        type="button"
+                        aria-label={`Remove category: ${category.name}`}
+                        onClick={() => dropCategory(category)}
+                      >
+                        Remove category
+                      </button>
+                    </div>
+                    {group.tasks.length ? dailyRows(group) : <p className="empty">No tasks yet</p>}
+                  </DailyGroup>
+                )
+              }}
             </Sortable>
           </DragArea>
-          <AddForm label="Add a daily task" place="daily" onAdd={(items) => added(items, store.addEveryday(items, repeating))} />
+          <AddForm
+            label="Add a daily task"
+            place="daily"
+            onAdd={(items) => {
+              const place = addTo ? { categoryId: addTo } : {}
+              added(items, store.addEveryday(items, repeating, place), place)
+            }}
+          />
+          {categories.length > 0 && (
+            <label className="add-to">
+              Add to
+              <CategoryMenu label="Category for new tasks" value={addTo} categories={categories} onChange={setPicked} />
+            </label>
+          )}
+          <div className="new-category">
+            <AddForm
+              label="New category"
+              place="categories"
+              icon="plus"
+              onAdd={(items) =>
+                store.addCategories(
+                  items.map((t) => t.text),
+                  categories,
+                )
+              }
+            />
+          </div>
           {toastArea}
         </Sheet>
       )}
@@ -902,7 +1004,7 @@ function Search(props: { data: store.Data; collections: Collection[]; today: str
         : longDate(t.date, today)
       : 'collectionId' in t
         ? (props.collections.find((c) => c.id === t.collectionId)?.name ?? 'Unfiled')
-        : 'Daily'
+        : ['Daily', data.dailyCategories.find((c) => c.id === t.categoryId)?.name].filter(Boolean).join(', ')
   return (
     <>
       <form
@@ -954,7 +1056,36 @@ async function saveFile(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
-function Schedule({ task, today, onChange }: { task: EverydayTask; today: string; onChange: (repeat: Repeat) => void }) {
+function DailyGroup({ id, name, children }: { id: string; name?: string; children: ReactNode }) {
+  const { ref, over } = useDropZone('list', `daily:${id}`)
+  return (
+    <section ref={ref} className={over ? 'category drop' : 'category'} aria-label={name ?? 'No category'}>
+      {children}
+    </section>
+  )
+}
+
+function CategoryMenu(props: { label: string; value: string; categories: Category[]; onChange: (id: string) => void }) {
+  return (
+    <select aria-label={props.label} value={props.value} onChange={(e) => props.onChange(e.target.value)}>
+      <option value="">No category</option>
+      {props.categories.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </select>
+  )
+}
+
+function Schedule(props: {
+  task: EverydayTask
+  today: string
+  categories: Category[]
+  onCategory: (id: string) => void
+  onChange: (repeat: Repeat) => void
+}) {
+  const { task, today, categories, onChange } = props
   const [open, setOpen] = useState(false)
   const [picking, setPicking] = useState<'start' | 'end' | null>(null)
   const { text, start, end } = task
@@ -1030,6 +1161,16 @@ function Schedule({ task, today, onChange }: { task: EverydayTask; today: string
               </span>
             )}
           </div>
+          {categories.length > 0 && (
+            <div className="range">
+              <CategoryMenu
+                label={`Category: ${text}`}
+                value={categories.some((c) => c.id === task.categoryId) ? task.categoryId! : ''}
+                categories={categories}
+                onChange={props.onCategory}
+              />
+            </div>
+          )}
           {picking && start && end && (
             <Calendar
               key={picking}

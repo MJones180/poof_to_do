@@ -290,6 +290,7 @@ function Words({
 // Click the words to change them. Enter or clicking away saves, Escape cancels.
 export function TaskText(props: {
   text: string
+  label?: string
   onSave: (text: string) => void
   onShift?: (by: 1 | -1) => void
   tucked?: number
@@ -347,7 +348,7 @@ export function TaskText(props: {
   return (
     <span className="text editing" data-value={draft}>
       <textarea
-        aria-label="Edit task"
+        aria-label={props.label ?? 'Edit task'}
         rows={1}
         value={draft}
         enterKeyHint="done"
