@@ -169,34 +169,29 @@ describe('repeating', () => {
   const days = (repeat: Parameters<typeof occursOn>[0], from: string, n: number) =>
     Array.from({ length: n }, (_, i) => addDays(from, i)).filter((d) => occursOn(repeat, d))
 
-  it('every other week, across a new year and daylight saving', () => {
-    expect(days({ every: 'other-week', days: [1], from: '2026-12-21' }, '2026-12-14', 40)).toEqual([
-      '2026-12-21',
-      '2027-01-04',
-      '2027-01-18',
-    ])
-    const spring = days({ every: 'other-week', days: [0], from: '2027-03-01' }, '2027-03-01', 60)
-    expect(spring).toEqual(['2027-03-07', '2027-03-21', '2027-04-04', '2027-04-18'])
-  })
-  it('every month, on the last day when the month is short', () => {
-    expect(days({ every: 'month', monthDay: 31 }, '2027-01-01', 125)).toEqual([
-      '2027-01-31',
-      '2027-02-28',
-      '2027-03-31',
-      '2027-04-30',
-    ])
-    expect(days({ every: 'month', monthDay: 1, days: [2] }, '2027-01-01', 60)).toEqual(['2027-01-01', '2027-02-01', '2027-03-01'])
+  it('only between its first and last date, both included', () => {
+    const range = { start: '2026-12-30', end: '2027-01-02' }
+    expect(days(range, '2026-12-25', 20)).toEqual(['2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+    expect(days({ ...range, days: [5] }, '2026-12-25', 20)).toEqual(['2027-01-01'])
   })
   it('tasks from before schedules existed still show every week', () => {
     expect(days({}, '2026-12-21', 7)).toHaveLength(7)
     expect(days({ days: [3] }, '2026-12-21', 14)).toEqual(['2026-12-23', '2026-12-30'])
   })
   it('describes a schedule', () => {
-    expect(
-      [{}, { days: [5, 1] }, { every: 'other-week' as const, days: [1] }, { every: 'month' as const, monthDay: 22 }].map(
-        describeRepeat,
-      ),
-    ).toEqual(['', 'Mon, Fri', 'every other week: Mon', 'monthly on the 22nd'])
+    const cases: [Parameters<typeof describeRepeat>[0], string][] = [
+      [{}, 'Every day'],
+      [{ days: [1, 2, 3, 4, 5] }, 'Mon-Fri'],
+      [{ days: [0, 1, 3, 4, 5, 6] }, 'Mon, Wed-Sun'],
+      [{ days: [0, 1, 2, 3, 5, 6] }, 'Mon-Wed, Fri-Sun'],
+      [{ days: [0, 6] }, 'Sat, Sun'],
+      [{ days: [5, 1] }, 'Mon, Fri'],
+      [{ days: [0, 1] }, 'Mon, Sun'],
+      [{ days: [3] }, 'Wed'],
+      [{ days: [1, 2, 3, 4, 5], start: '2026-12-01', end: '2026-12-23' }, 'Mon-Fri, Dec 1 to Dec 23'],
+      [{ start: '2026-12-23', end: '2027-01-05' }, 'Every day, Dec 23, 2026 to Jan 5, 2027'],
+    ]
+    for (const [repeat, words] of cases) expect(describeRepeat(repeat)).toBe(words)
   })
 })
 

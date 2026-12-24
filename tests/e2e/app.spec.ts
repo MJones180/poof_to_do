@@ -104,7 +104,20 @@ test('rollover: once each, on both devices, after days away', async ({ browser, 
     }
   }
   await editEveryday(a)
-  await a.getByRole('button', { name: 'Remove from every day: water' }).click()
+  const remove = a.getByRole('button', { name: 'Remove from daily: water' })
+  // Asks first, and saying no or closing changes nothing.
+  for (const no of ['Keep it', 'Close']) {
+    await remove.click()
+    await a.getByRole('dialog', { name: 'Remove daily task?' }).getByRole('button', { name: no }).click()
+    await expect(a.locator('.repeating .text')).toHaveText(['Water.', 'Stretch.'])
+  }
+  await remove.click()
+  await a.getByRole('button', { name: 'Remove task' }).click()
+  await expect(a.locator('.repeating .text')).toHaveText(['Stretch.'])
+  await a.getByRole('button', { name: 'Undo' }).last().click()
+  await expect(a.locator('.repeating .text')).toHaveText(['Water.', 'Stretch.'])
+  await remove.click()
+  await a.getByRole('button', { name: 'Remove task' }).click()
   await expect(everyday(b).locator('.text')).toHaveText(['Stretch.'])
 })
 
@@ -632,7 +645,7 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
 
   // The everyday popup keeps the arrows to itself.
   await press('Escape')
-  await page.getByRole('button', { name: 'Edit everyday tasks' }).click()
+  await page.getByRole('button', { name: 'Edit daily tasks' }).click()
   await page.getByRole('dialog').getByRole('textbox').last().focus()
   await press('ArrowUp')
   await expect(page.getByRole('dialog').locator('.text:focus')).toHaveText('Water.')
@@ -783,21 +796,31 @@ async function page0(a: Page) {
   await add(a, 'edited', 'moved', 'worded')
 }
 
-test('repeating every other week and every month', async ({ page }) => {
+test('a daily task can run between two dates', async ({ page }) => {
   await signIn(page)
   await jump(page, new Date(2026, 11, 23, 9)) // a Wednesday
-  await addEveryday(page, 'trash', 'rent')
+  await addEveryday(page, 'antibiotics', 'water')
   await editEveryday(page)
-  // Out of the way until asked for.
-  await expect(page.getByLabel('How often: Trash.')).toHaveCount(0)
-  await openSchedule(page, 'trash')
-  await openSchedule(page, 'rent')
-  await page.getByLabel('How often: Trash.').selectOption('Every other week')
-  await page.getByLabel('How often: Rent.').selectOption('Every month')
-  await expect(page.getByLabel('Day of the month: Rent.')).toHaveValue('23')
-  await page.getByLabel('Day of the month: Rent.').selectOption('On the 1st')
+  const when = page.getByRole('button', { name: 'When: Antibiotics.' })
+  const long = page.getByLabel('How long: Antibiotics.')
+  await expect(long).toHaveCount(0) // out of the way until asked for
+  await openSchedule(page, 'antibiotics')
+  await expect(long.locator('option')).toHaveText(['Always', 'Between dates'])
+  await long.selectOption('Between dates')
+  await expect(when).toHaveText('Every day, Dec 23 to Dec 29')
+  const pick = async (which: 'First' | 'Last', name: string) => {
+    await page.getByRole('button', { name: `${which} day: Antibiotics.` }).click()
+    await page.getByRole('button', { name, exact: true }).click()
+  }
+  await pick('Last', 'Friday, December 25')
+  await pick('First', 'Monday, December 28') // later than the end, so the end follows
+  await expect(when).toHaveText('Every day, Dec 28 to Dec 28')
+  await page.getByRole('button', { name: 'Last day: Antibiotics.' }).click()
+  await expect(page.getByRole('button', { name: 'Sunday, December 27', exact: true })).toBeDisabled()
   await page.waitForTimeout(300)
-  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-repeat.png` })
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-range.png` })
+  await page.getByRole('button', { name: 'Wednesday, December 30', exact: true }).click()
+  await expect(when).toHaveText('Every day, Dec 28 to Dec 30')
   await closeSheet(page)
   const list = everyday(page).locator('.text')
   const at = async (day: string, ...tasks: string[]) => {
@@ -806,18 +829,41 @@ test('repeating every other week and every month', async ({ page }) => {
     }, day)
     await expect(list).toHaveText(tasks)
   }
-  await expect(list).toHaveText(['Trash.'])
-  await at('2026-12-30')
-  await at('2027-01-01', 'Rent.')
-  await at('2027-01-06', 'Trash.')
-  await at('2027-02-01', 'Trash.', 'Rent.')
+  await at('2026-12-27', 'Water.')
+  await at('2026-12-28', 'Antibiotics.', 'Water.')
+  await at('2026-12-30', 'Antibiotics.', 'Water.')
+  await at('2026-12-31', 'Water.')
+  // Once it's over it stays in the popup, and can be started again.
+  await jump(page, new Date(2027, 0, 4, 9))
   await editEveryday(page)
-  await expect(page.getByRole('button', { name: 'When: Rent.' })).toHaveText('Monthly on the 1st')
-  await openSchedule(page, 'trash')
-  await page.getByLabel('Starting: Trash.').selectOption('Starting next week')
+  await expect(when).toHaveText('Every day, Dec 28 to Dec 30 (ended)')
+  await openSchedule(page, 'antibiotics')
+  await long.selectOption('Always')
+  await expect(when).toHaveText('Every day')
   await closeSheet(page)
-  await at('2026-12-30', 'Trash.')
-  await at('2027-01-06')
+  await at('2027-01-05', 'Antibiotics.', 'Water.')
+})
+
+test('daily tasks are never indented', async ({ page, isMobile }) => {
+  await signIn(page)
+  await editEveryday(page)
+  const box = page.getByLabel('Add a daily task')
+  await box.fill('   water')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.repeating .text')).toHaveText(['Water.'])
+  await box.evaluate((el) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', '- one\n  - two')
+    el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }))
+  })
+  await expect(page.locator('.repeating .text')).toHaveText(['Water.', 'One.', 'Two.'])
+  await expect(page.getByRole('dialog').getByRole('button', { name: /dent/ })).toHaveCount(0)
+  if (!isMobile) {
+    await page.locator('.repeating .text').nth(1).focus()
+    await page.keyboard.press('Tab')
+  }
+  await synced(page)
+  expect((await server('everydayTasks')).map((t) => t.indent ?? 0)).toEqual([0, 0, 0])
 })
 
 test('a day in the words brings a suggestion, and nothing moves by itself', async ({ page }) => {
@@ -910,7 +956,7 @@ test('the backup holds everything', async ({ page, isMobile }) => {
   if (isMobile) await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: undefined }))
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()])
   const text = await readFile(await file.path(), 'utf8')
-  expect(text).toContain('EVERY DAY\n- Water.\n')
+  expect(text).toContain('DAILY\n- Water.\n')
   expect(text).toContain('TODAY\n- Trip.\n  - Pack.\n')
   expect(text).toContain('BOOKS\n- Dune.\n')
 })
@@ -980,6 +1026,7 @@ test('screenshots', async ({ page }, info) => {
   for (const d of ['Tuesday', 'Saturday', 'Sunday']) await paper.getByRole('button', { name: d }).click()
   await page.waitForTimeout(500)
   await shot('everyday')
+  await expect(page.getByRole('button', { name: 'When: Read one paper' })).toHaveText('Mon, Wed-Fri')
   await closeSheet(page)
   await page.getByRole('link', { name: 'Home' }).click()
   await page.waitForTimeout(500)

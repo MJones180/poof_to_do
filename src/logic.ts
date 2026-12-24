@@ -5,12 +5,11 @@
 // that lands here later, from anywhere, is never hidden by surprise.
 export type Ordered = { id: string; order: number; indent?: number; folded?: string[] }
 export type DailyTask = Ordered & { text: string; date: string }
-// When a repeating task shows up. Missing fields mean every week, on all seven days.
+// When a daily task shows up. Missing fields mean all seven days, for good.
 export type Repeat = {
-  every?: 'week' | 'other-week' | 'month'
   days?: number[] // weekdays, 0 = Sunday
-  from?: string // the Monday of a week it's on, for every other week
-  monthDay?: number // 1 to 31; shorter months use their last day
+  start?: string // first and last date it shows up
+  end?: string
 }
 export type EverydayTask = Ordered & Repeat & { text: string }
 export type Dismissal = { id: string; everydayTaskId: string; date: string }
@@ -76,36 +75,34 @@ export function everydayFor(tasks: EverydayTask[], dismissals: Dismissal[], day:
 }
 
 export function occursOn(task: Repeat, day: string): boolean {
-  const date = parseKey(day)
-  if (task.every === 'month') {
-    const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
-    return date.getDate() === Math.min(task.monthDay ?? 1, last)
-  }
-  if (!daysOf(task).includes(date.getDay())) return false
-  return task.every !== 'other-week' || !task.from || weeksApart(task.from, day) % 2 === 0
+  if ((task.start && day < task.start) || (task.end && day > task.end)) return false
+  return daysOf(task).includes(parseKey(day).getDay())
 }
 
-export function weeksApart(a: string, b: string): number {
-  return Math.round((parseKey(weekOf(b)[0]!).getTime() - parseKey(weekOf(a)[0]!).getTime()) / (7 * 864e5))
+// "Mon-Fri", "Mon, Wed-Sun". Two days in a row are still listed one by one.
+export function describeDays(days: number[]): string {
+  if (days.length === 7) return 'Every day'
+  const runs: number[][] = []
+  WEEK.forEach((d, i) => {
+    if (!days.includes(d)) return
+    if (i && days.includes(WEEK[i - 1]!)) runs.at(-1)!.push(d)
+    else runs.push([d])
+  })
+  const name = (d: number) => WEEKDAYS[d]!.slice(0, 3)
+  return runs.map((r) => (r.length > 2 ? `${name(r[0]!)}-${name(r.at(-1)!)}` : r.map(name).join(', '))).join(', ')
 }
 
-export function nth(n: number): string {
-  const end = n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
-  return `${n}${end}`
+export function shortDate(day: string, year = true): string {
+  return parseKey(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) })
 }
 
-// Words for a schedule, or nothing if it's simply every day.
+// Words for a schedule, such as "Mon-Fri, Dec 23 to Dec 30".
 export function describeRepeat(task: Repeat): string {
-  if (task.every === 'month') return `monthly on the ${nth(task.monthDay ?? 1)}`
-  const days = daysOf(task)
-  const names =
-    days.length < 7
-      ? WEEK.filter((d) => days.includes(d))
-          .map((d) => WEEKDAYS[d]!.slice(0, 3))
-          .join(', ')
-      : ''
-  if (task.every === 'other-week') return `every other week${names && `: ${names}`}`
-  return names
+  const { start, end } = task
+  const days = describeDays(daysOf(task))
+  if (!start || !end) return days
+  const years = start.slice(0, 4) !== end.slice(0, 4)
+  return `${days}, ${shortDate(start, years)} to ${shortDate(end, years)}`
 }
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -315,7 +312,7 @@ export function backupText(
 ): string {
   const lines = (tasks: (Ordered & Repeat & { text: string })[]) =>
     [...tasks].sort(byOrder).map((t) => {
-      const when = describeRepeat(t)
+      const when = describeRepeat(t).replace(/^Every day(, )?/, '')
       return `${'  '.repeat(t.indent ?? 0)}- ${t.text}${when && ` (${when})`}`
     })
   const section = (title: string, tasks: Parameters<typeof lines>[0]) => [title, ...lines(tasks), ''].join('\n')
@@ -324,7 +321,7 @@ export function backupText(
   const stray = data.collectionTasks.filter((t) => !known.has(t.collectionId))
   return [
     `Poof backup, ${today}\n`,
-    section('EVERY DAY', data.everydayTasks),
+    section('DAILY', data.everydayTasks),
     section('TODAY', dailyFor(data.dailyTasks, today, today)),
     ...days.map((d) => section(d, dailyFor(data.dailyTasks, d, today))),
     ...[...data.collections].sort(byOrder).map((c) =>

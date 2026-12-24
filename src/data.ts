@@ -75,6 +75,8 @@ export function useData(uid: string) {
         (snap) => {
           const docs = snap.docs.map((d) => read(d.id, d.data()))
           const good = docs.filter((d) => d !== null)
+          // Daily tasks are a flat list. Older ones may still have an indent saved.
+          if (kind === 'everydayTasks') good.forEach((d) => delete (d as Ordered).indent)
           setUnreadable((old) => ({ ...old, [kind]: docs.length - good.length }))
           setData((old) => ({ ...old, [kind]: good }))
         },
@@ -149,7 +151,13 @@ function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items:
 }
 
 export const addDaily = (items: NewTask[], date: string, list: Ordered[]) => addAll('dailyTasks', items, { date }, list)
-export const addEveryday = (items: NewTask[], list: Ordered[]) => addAll('everydayTasks', items, {}, list)
+export const addEveryday = (items: NewTask[], list: Ordered[]) =>
+  addAll(
+    'everydayTasks',
+    items.map((t) => ({ ...t, indent: 0 })),
+    {},
+    list,
+  )
 export const addCollectionTasks = (items: NewTask[], collectionId: string, list: Ordered[]) =>
   addAll('collectionTasks', items, { collectionId }, list)
 

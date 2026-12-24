@@ -359,10 +359,7 @@ for (let n = 1; n <= SEEDS; n++) {
         const weekday = ['Monday', 'Thursday', 'Sunday'][rand(3)]!
         await openSchedule(page, 'stretch')
         await page.getByRole('group', { name: 'Days for stretch' }).getByRole('button', { name: weekday }).click()
-        await page
-          .getByRole('button', { name: `${rand(3) ? 'Indent' : 'Outdent'}: stretch` })
-          .click({ trial: false, timeout: 1000 })
-          .catch(() => {})
+        await page.getByLabel('How long: Stretch.').selectOption(rand(2) ? 'Always' : 'Between dates')
         await closeSheet(page)
         log.push(`${who} toggled stretch on ${weekday}`)
       }

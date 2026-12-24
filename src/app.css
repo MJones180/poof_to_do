@@ -95,7 +95,10 @@ main, .page { animation: arrive .4s var(--ease); }
 .everyday { margin: -8px -8px 16px; padding: 10px 18px; border-radius: 24px; background: var(--tint); }
 .everyday-head { display: flex; align-items: center; justify-content: space-between; }
 .everyday-head h2 { font-size: 17px; letter-spacing: 0; color: var(--link); }
-.everyday-head .link { margin-right: -8px; }
+.everyday-head h2 { margin: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; margin-right: -6px; padding: 0 14px 0 11px; border: 0; border-radius: var(--pill); background: var(--surface); color: var(--link); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s; }
+.chip .icon { width: 16px; height: 16px; }
+.chip:hover { background: var(--hover); color: var(--on-hover); }
 .everyday .tasks:not(:empty) { margin-bottom: 0; }
 .everyday .tasks .row { min-height: 46px; margin-inline: 0 -10px; }
 /* Lines the words up with the tasks below, which have a drag handle. */
@@ -127,15 +130,18 @@ main, .page { animation: arrive .4s var(--ease); }
 .week-days button[aria-current] { background: var(--accent); color: var(--on-accent); }
 .week-days button:disabled { opacity: .4; }
 
-/* Everyday popup: a task's schedule opens under its name. */
-.when { display: inline-flex; align-items: center; gap: 4px; }
+/* Daily popup: the schedule has its own line under the name, so changing it never shifts the row. */
+.when { grid-area: 2 / 2 / auto / span 2; justify-self: start; display: inline-flex; align-items: center; gap: 4px; margin: -8px 0 6px -10px; text-align: left; }
 .when .icon { width: 16px; height: 16px; transition: transform .2s; }
 .when[aria-expanded=true] .icon { transform: rotate(180deg); }
-.repeating .slide { flex-wrap: wrap; }
-.repeating .row { padding-bottom: 6px; }
-.repeating .text { flex: 1 1 30%; }
-.repeating .link { padding-inline: 8px; }
-.schedule { order: 1; flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 0 10px 12px 40px; }
+.repeating .slide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
+.repeating .link { padding-inline: 10px; }
+.repeating .remove { margin-right: 8px; }
+.schedule { grid-area: 3 / 2 / auto / span 2; display: grid; gap: 14px; padding: 4px 18px 18px 0; }
+.range, .dates { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.date { height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--surface); color: var(--link); font: 700 15px/1 var(--heading); }
+.date[aria-expanded=true] { background: var(--accent); color: var(--on-accent); }
+.schedule .calendar { max-width: 360px; margin-top: 0; }
 .schedule select { height: 38px; padding: 0 34px 0 16px; border: 0; border-radius: 19px; appearance: none; background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231D4E89' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat; color: var(--link); font: 700 15px/1 var(--heading); cursor: pointer; }
 .weekdays { display: flex; gap: 6px; }
 .weekdays button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--field); color: var(--link); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s, box-shadow .2s; }
@@ -364,9 +370,8 @@ footer { padding-bottom: 88px; margin-left: -8px; }
   .week-days span { font-size: 13px; }
   .week-days strong { font-size: 18px; }
   .week-days .busy::after { bottom: 4px; width: 5px; height: 5px; }
-  .when { margin-left: 28px; }
-  .schedule { padding-left: 36px; }
-  .weekdays { flex: 1 0 100%; justify-content: space-between; gap: 2px; }
+  .schedule { padding-right: 10px; }
+  .weekdays { justify-content: space-between; gap: 2px; }
   .weekdays button { width: 36px; height: 36px; }
   .add .round { width: 38px; }
   .card { padding: 20px; }

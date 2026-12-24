@@ -46,7 +46,7 @@ export async function device(browser: Browser, options: BrowserContextOptions) {
   return page
 }
 export const daily = (page: Page) => page.getByRole('region', { name: 'Tasks', exact: true })
-export const everyday = (page: Page) => page.getByRole('region', { name: 'Every day', exact: true })
+export const everyday = (page: Page) => page.getByRole('region', { name: 'Daily', exact: true })
 export const texts = (page: Page) => daily(page).locator('.text')
 export async function add(page: Page, ...tasks: string[]) {
   await daily(page).getByLabel('Add a task').click()
@@ -115,7 +115,7 @@ export async function server(kind: string): Promise<Record<string, any>[]> {
   return out
 }
 export const everywhere = async () => [...(await server('dailyTasks')), ...(await server('collectionTasks'))]
-export const editEveryday = (page: Page) => page.getByRole('button', { name: 'Edit everyday tasks' }).click()
+export const editEveryday = (page: Page) => page.getByRole('button', { name: 'Edit daily tasks' }).click()
 export const closeSheet = async (page: Page) => {
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -123,7 +123,7 @@ export const closeSheet = async (page: Page) => {
 export async function addEveryday(page: Page, ...tasks: string[]) {
   await editEveryday(page)
   for (const t of tasks) {
-    await page.getByLabel('Add an everyday task').fill(t)
+    await page.getByLabel('Add a daily task').fill(t)
     await page.keyboard.press('Enter')
     await expect(
       page.locator('.repeating .text').getByText(`${t.trim()[0]!.toUpperCase()}${t.trim().slice(1)}.`, { exact: true }),

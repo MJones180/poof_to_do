@@ -13,14 +13,13 @@ import {
   dayName,
   daysOf,
   everydayFor,
+  shortDate,
   longDate,
   parseKey,
   staleDismissals,
-  nth,
   stepOrder,
   suggestDay,
   toggleDay,
-  weeksApart,
   tidy,
   WEEK,
   WEEKDAYS,
@@ -36,7 +35,7 @@ import {
 } from './logic'
 import { depth, DragArea, DropCard, level, Sortable, useDropZone } from './dnd'
 import { AddForm, DeleteButton, IndentButtons, Slide, TaskList, TaskText } from './TaskList'
-import { Calendar, Icon, isDoubleTap, poof, Sheet } from './ui'
+import { Calendar, Icon, Sheet } from './ui'
 
 export function App() {
   const [user, setUser] = useState<User | null>()
@@ -113,6 +112,7 @@ type Open =
   | { sheet: 'move'; task: DailyTask | CollectionTask }
   | { sheet: 'pick-day' }
   | { sheet: 'everyday' }
+  | { sheet: 'remove-daily'; task: EverydayTask }
   | { sheet: 'search' }
   | { sheet: 'shortcuts' }
   | { sheet: 'delete-collection'; collection: Collection }
@@ -355,10 +355,11 @@ function Main({ uid }: { uid: string }) {
   const suggested = suggestion && daily.find((t) => t.id === suggestion.id)
   const dayCard = (
     <DropCard list={`day:${day}`}>
-      <section className="everyday" aria-label="Every day">
+      <section className="everyday" aria-label="Daily">
         <div className="everyday-head">
-          <h2>Every day</h2>
-          <button className="link" type="button" aria-label="Edit everyday tasks" onClick={() => setOpen({ sheet: 'everyday' })}>
+          <h2>Daily</h2>
+          <button className="chip" type="button" aria-label="Edit daily tasks" onClick={() => setOpen({ sheet: 'everyday' })}>
+            <Icon name="pencil" />
             Edit
           </button>
         </div>
@@ -650,8 +651,8 @@ function Main({ uid }: { uid: string }) {
         </Sheet>
       )}
       {open?.sheet === 'everyday' && (
-        <Sheet title="Every day" onClose={close} wide>
-          <p className="sheet-text">These come back on their own. Use the menu beside a task to change when.</p>
+        <Sheet title="Daily" onClose={close} wide>
+          <p className="sheet-text">These come back on their own. Tap the schedule under a task to change when.</p>
           <DragArea>
             <Sortable
               list="everyday"
@@ -664,36 +665,21 @@ function Main({ uid }: { uid: string }) {
                 <div
                   className="slide"
                   onKeyDown={rowKeys({
-                    indent: task.indent,
-                    onShift: (by) => shift('everydayTasks', withNested(repeating, repeating.indexOf(task)), by),
                     onStep: (by) => saveOrder('everydayTasks', stepOrder(repeating, repeating.indexOf(task), by)),
                   })}
                 >
                   {handle}
-                  <TaskText
-                    text={task.text}
-                    onSave={(text) => editEveryday(task, text)}
-                    onShift={(by) => shift('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
-                  />
-                  <IndentButtons
-                    text={task.text}
-                    indent={task.indent ?? 0}
-                    onShift={(by) => shift('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
-                  />
+                  <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
                   <Schedule
                     task={task}
                     today={today}
                     onChange={(repeat) => remember(change('everydayTasks', [{ id: task.id, ...repeat }]))}
                   />
                   <button
-                    className="link"
+                    className="link remove"
                     type="button"
-                    aria-label={`Remove from every day: ${task.text}`}
-                    onClick={(e) => {
-                      if (isDoubleTap(e)) return
-                      poof(e.currentTarget)
-                      show(`Removed “${task.text}”`, store.removeEveryday(task))
-                    }}
+                    aria-label={`Remove from daily: ${task.text}`}
+                    onClick={() => setOpen({ sheet: 'remove-daily', task })}
                   >
                     Remove
                   </button>
@@ -701,8 +687,28 @@ function Main({ uid }: { uid: string }) {
               )}
             </Sortable>
           </DragArea>
-          <AddForm label="Add an everyday task" onAdd={(items) => added(items, store.addEveryday(items, repeating))} nested />
+          <AddForm label="Add a daily task" onAdd={(items) => added(items, store.addEveryday(items, repeating))} />
           {toastArea}
+        </Sheet>
+      )}
+      {open?.sheet === 'remove-daily' && (
+        <Sheet title="Remove daily task?" onClose={() => setOpen({ sheet: 'everyday' })}>
+          <p className="sheet-text">“{open.task.text}” will stop coming back.</p>
+          <div className="choices">
+            <button
+              className="button"
+              type="button"
+              onClick={() => {
+                show(`Removed “${open.task.text}”`, store.removeEveryday(open.task))
+                setOpen({ sheet: 'everyday' })
+              }}
+            >
+              Remove task
+            </button>
+            <button className="button quiet" type="button" onClick={() => setOpen({ sheet: 'everyday' })}>
+              Keep it
+            </button>
+          </div>
         </Sheet>
       )}
       {open?.sheet === 'delete-collection' && (
@@ -815,7 +821,7 @@ function Search(props: { data: store.Data; collections: Collection[]; today: str
         : longDate(t.date, today)
       : 'collectionId' in t
         ? (props.collections.find((c) => c.id === t.collectionId)?.name ?? 'Unfiled')
-        : 'Every day'
+        : 'Daily'
   return (
     <>
       <form
@@ -868,84 +874,91 @@ async function saveFile(name: string, text: string) {
 
 function Schedule({ task, today, onChange }: { task: EverydayTask; today: string; onChange: (repeat: Repeat) => void }) {
   const [open, setOpen] = useState(false)
-  const every = task.every ?? 'week'
+  const [picking, setPicking] = useState<'start' | 'end' | null>(null)
+  const { text, start, end } = task
   const days = daysOf(task)
-  const when = describeRepeat(task)
-  const monday = weekOf(today)[0]!
-  const options = (
-    <div className="schedule">
-      <select
-        aria-label={`How often: ${task.text}`}
-        value={every}
-        onChange={(e) => {
-          const next = e.target.value as Repeat['every']
-          onChange({
-            every: next,
-            ...(next === 'other-week' && !task.from ? { from: monday } : {}),
-            ...(next === 'month' && !task.monthDay ? { monthDay: parseKey(today).getDate() } : {}),
-          })
-        }}
-      >
-        <option value="week">Every week</option>
-        <option value="other-week">Every other week</option>
-        <option value="month">Every month</option>
-      </select>
-      {every === 'month' ? (
-        <select
-          aria-label={`Day of the month: ${task.text}`}
-          value={task.monthDay ?? 1}
-          onChange={(e) => onChange({ monthDay: Number(e.target.value) })}
-        >
-          {Array.from({ length: 31 }, (_, i) => (
-            <option key={i} value={i + 1}>
-              On the {i === 30 ? 'last day' : nth(i + 1)}
-            </option>
-          ))}
-        </select>
-      ) : (
-        <span className="weekdays" role="group" aria-label={`Days for ${task.text}`}>
-          {WEEK.map((d) => (
-            <button
-              key={d}
-              type="button"
-              title={WEEKDAYS[d]}
-              aria-label={WEEKDAYS[d]}
-              aria-pressed={days.includes(d)}
-              onClick={() => {
-                const next = toggleDay(task, d)
-                if (next !== days) onChange({ days: next })
-              }}
-            >
-              {WEEKDAYS[d]![0]}
-            </button>
-          ))}
-        </span>
-      )}
-      {every === 'other-week' && (
-        <select
-          aria-label={`Starting: ${task.text}`}
-          value={weeksApart(task.from ?? monday, today) % 2 ? 'next' : 'this'}
-          onChange={(e) => onChange({ from: e.target.value === 'this' ? monday : addDays(monday, 7) })}
-        >
-          <option value="this">Starting this week</option>
-          <option value="next">Starting next week</option>
-        </select>
-      )}
-    </div>
+
+  function pick(date: string) {
+    // The range can't end before it starts.
+    if (picking === 'start') onChange({ start: date, ...(end && end < date ? { end: date } : {}) })
+    else onChange({ end: date })
+    setPicking(null)
+  }
+  const dateButton = (which: 'start' | 'end', date: string) => (
+    <button
+      type="button"
+      className="date"
+      aria-label={`${which === 'start' ? 'First' : 'Last'} day: ${text}`}
+      aria-expanded={picking === which}
+      onClick={() => setPicking(picking === which ? null : which)}
+    >
+      {shortDate(date)}
+    </button>
   )
+
   return (
     <>
       <button
         className="link when"
         type="button"
         aria-expanded={open}
-        aria-label={`When: ${task.text}`}
+        aria-label={`When: ${text}`}
         onClick={() => setOpen(!open)}
       >
-        {when ? when[0]!.toUpperCase() + when.slice(1) : 'Every day'}
+        {describeRepeat(task)}
+        {end && end < today && ' (ended)'}
         <Icon name="fold" />
       </button>
-      {open && options}
+      {open && (
+        <div className="schedule">
+          <span className="weekdays" role="group" aria-label={`Days for ${text}`}>
+            {WEEK.map((d) => (
+              <button
+                key={d}
+                type="button"
+                title={WEEKDAYS[d]}
+                aria-label={WEEKDAYS[d]}
+                aria-pressed={days.includes(d)}
+                onClick={() => {
+                  const next = toggleDay(task, d)
+                  if (next !== days) onChange({ days: next })
+                }}
+              >
+                {WEEKDAYS[d]![0]}
+              </button>
+            ))}
+          </span>
+          <div className="range">
+            <select
+              aria-label={`How long: ${text}`}
+              value={start && end ? 'range' : 'always'}
+              onChange={(e) => {
+                setPicking(null)
+                onChange(
+                  e.target.value === 'range' ? { start: today, end: addDays(today, 6) } : { start: undefined, end: undefined },
+                )
+              }}
+            >
+              <option value="always">Always</option>
+              <option value="range">Between dates</option>
+            </select>
+            {start && end && (
+              <span className="dates">
+                {dateButton('start', start)} to {dateButton('end', end)}
+              </span>
+            )}
+          </div>
+          {picking && start && end && (
+            <Calendar
+              key={picking}
+              today={today}
+              min={picking === 'end' && start > today ? start : today}
+              selected={picking === 'start' ? start : end}
+              onPick={pick}
+            />
+          )}
+        </div>
+      )}
     </>
   )
 }

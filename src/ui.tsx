@@ -8,6 +8,7 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   move: 'M4 12h15M13 6l6 6-6 6',
   fold: 'M6 9l6 6 6-6',
+  pencil: 'M5 19l1-4.5L16.5 4 20 7.5 9.5 18z',
   search: 'M11 5a6 6 0 100 12 6 6 0 000-12zM15.5 15.5L20 20',
   calendar: 'M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1zM4 11h16M8 3v4M16 3v4',
   indent: 'M4 5h16M12 12h8M4 19h16M4 9l3.5 3L4 15',
@@ -60,7 +61,8 @@ export function Sheet({
   )
 }
 
-export function Calendar({ today, selected, onPick }: { today: string; selected?: string; onPick: (day: string) => void }) {
+export function Calendar(props: { today: string; min?: string; selected?: string; onPick: (day: string) => void }) {
+  const { today, min = today, selected, onPick } = props
   const [month, setMonth] = useState(() => (selected ?? today).slice(0, 7))
   const first = parseKey(`${month}-01`)
   const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
@@ -72,7 +74,7 @@ export function Calendar({ today, selected, onPick }: { today: string; selected?
           className="round"
           type="button"
           aria-label="Previous month"
-          disabled={month <= today.slice(0, 7)}
+          disabled={month <= min.slice(0, 7)}
           onClick={() => shift(-1)}
         >
           <Icon name="left" />
@@ -98,7 +100,7 @@ export function Calendar({ today, selected, onPick }: { today: string; selected?
               className={day === today ? 'is-today' : undefined}
               aria-pressed={day === selected}
               aria-label={parseKey(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-              disabled={day < today}
+              disabled={day < min}
               onClick={() => onPick(day)}
             >
               {i + 1}
