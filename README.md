@@ -2,6 +2,8 @@
 
 A to-do app for a few people, each with their own private list. Tasks are created, edited, moved, or deleted. Nothing is ever "completed".
 
+Live at https://poof.mjones.page, on Firebase Hosting. Pushing here doesn't update it: run `npm run deploy` too.
+
 - `src/theme.css`: every color, font and shape, taken from mjones.page
 - `src/logic.ts`: dates, rollover and ordering
 - `src/dnd.tsx`: dragging within and between lists
