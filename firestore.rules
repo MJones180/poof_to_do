@@ -1,13 +1,14 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // The one account allowed to use this app. Until this is set, nobody has access.
-    function owner() { return 'REPLACE_WITH_YOUR_UID'; }
+    // The only accounts allowed to use this app, each with their own tasks. To add a
+    // person, add their user ID here and deploy. Until this is set, nobody has access.
+    function people() { return ['REPLACE_WITH_YOUR_UID']; }
 
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null
-                         && request.auth.uid == owner()
-                         && uid == owner();
+                         && request.auth.uid in people()
+                         && uid == request.auth.uid;
     }
   }
 }

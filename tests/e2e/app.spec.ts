@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { newKey } from '../../src/crypto'
 import {
   add,
   addEveryday,
@@ -22,6 +23,7 @@ import {
   everywhere,
   daily,
   openSchedule,
+  uid,
 } from './helpers'
 
 test('type, Enter, type; delete and undo; nothing can be completed', async ({ page }) => {
@@ -348,15 +350,39 @@ test('the main page shows Today and every collection, ready to use', async ({ pa
 
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
 async function dragTo(page: Page, name: string, target: Locator, at: 'top' | 'middle' | 'end' = 'middle') {
-  const a = (await page.getByRole('button', { name: `Reorder ${name}` }).boundingBox())!
-  const b = (await target.boundingBox())!
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(a.x + a.width / 2 + 8, a.y + a.height / 2, { steps: 3 })
-  await page.mouse.move(b.x + b.width / 2, b.y + (at === 'top' ? 6 : at === 'end' ? b.height - 12 : b.height / 2), { steps: 10 })
-  await page.waitForTimeout(150)
-  await page.mouse.up()
-  await page.waitForTimeout(150)
+  await page.evaluate(() => {
+    const w = window as unknown as { at?: number[] }
+    if (!w.at)
+      for (const t of ['pointerdown', 'pointermove'])
+        addEventListener(t, (e) => (w.at = [(e as PointerEvent).clientX, (e as PointerEvent).clientY]), true)
+    w.at = []
+  })
+  // WebKit's simulated mouse sometimes lands far to the side. Only a drag whose pointer
+  // really was where it was aimed says anything about the app, so check before letting go.
+  const landed = async (x: number, y: number) => {
+    const got = await page.evaluate(() => (window as unknown as { at: number[] }).at)
+    return Math.abs(got[0]! - x) < 3 && Math.abs(got[1]! - y) < 3
+  }
+  for (let attempt = 1; ; attempt++) {
+    const a = (await page.getByRole('button', { name: `Reorder ${name}` }).boundingBox())!
+    const b = (await target.boundingBox())!
+    const from = [a.x + a.width / 2, a.y + a.height / 2] as const
+    const to = [b.x + b.width / 2, b.y + (at === 'top' ? 6 : at === 'end' ? b.height - 12 : b.height / 2)] as const
+    await page.mouse.move(...from)
+    await page.mouse.down()
+    let good = await landed(...from)
+    await page.mouse.move(from[0] + 8, from[1], { steps: 3 })
+    await page.mouse.move(...to, { steps: 10 })
+    await page.waitForTimeout(150)
+    good &&= await landed(...to)
+    if (!good) await page.keyboard.press('Escape')
+    await page.mouse.up()
+    await page.waitForTimeout(150)
+    if (good) return
+    console.log(`simulated mouse missed (attempt ${attempt})`)
+    if (attempt === 5) throw new Error('The simulated mouse kept missing')
+    await page.waitForTimeout(500)
+  }
 }
 
 test('dragging onto a day box and between lists', async ({ page, isMobile }) => {
@@ -835,6 +861,43 @@ test('every task starts with a capital', async ({ page }) => {
   await expect.poll(async () => (await server('dailyTasks')).map((t) => t.text)).toContain('Milk.')
 })
 
+test('a typo or an unknown key is turned away', async ({ page }) => {
+  await page.goto('/')
+  const enter = async (typed: string) => {
+    await page.getByLabel('Your key').fill(typed)
+    await page.getByRole('button', { name: 'Sign in' }).click()
+  }
+  await enter('hello')
+  await expect(page.getByRole('status')).toHaveText('That key has a typo or is missing part.')
+  await enter(newKey())
+  await expect(page.getByRole('status')).toHaveText('That key doesn’t match an account.')
+  expect(await page.evaluate(() => localStorage.getItem('poof-lock'))).toBeNull()
+  await signIn(page)
+  await page.reload() // stays signed in
+  await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
+  // If the browser loses the key, it's asked for again and everything is still there.
+  await add(page, 'milk')
+  await synced(page)
+  await page.evaluate(() => localStorage.removeItem('poof-lock'))
+  await signIn(page)
+  await expect(texts(page)).toHaveText(['Milk.'])
+})
+
+test('words that can’t be unlocked are reported, not shown or changed', async ({ page }) => {
+  await signIn(page)
+  await add(page, 'fine')
+  await synced(page)
+  const url = `http://127.0.0.1:8180/v1/projects/demo-poof/databases/(default)/documents/users/${uid}/dailyTasks/odd`
+  const headers = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' }
+  const fields = { text: { stringValue: 'v1.bm90IHJlYWw=' }, date: { stringValue: '2020-01-01' }, order: { integerValue: '1' } }
+  await fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ fields }) })
+  await expect(page.getByText('1 item couldn’t be unlocked')).toBeVisible()
+  await add(page, 'after')
+  await expect(texts(page)).toHaveText(['Fine.', 'After.'])
+  await synced(page)
+  expect((await (await fetch(url, { headers })).json()).fields.text.stringValue).toBe('v1.bm90IHJlYWw=')
+})
+
 test('the backup holds everything', async ({ page, isMobile }) => {
   await signIn(page)
   await add(page, 'trip', ' pack')
@@ -874,7 +937,7 @@ test('signing out hides everything', async ({ page }) => {
 test('screenshots', async ({ page }, info) => {
   const shot = (name: string) => page.screenshot({ path: `test-results/shots/${info.project.name}-${name}.png` })
   await page.goto('/')
-  await expect(page.getByLabel('Email')).toBeVisible()
+  await expect(page.getByLabel('Your key')).toBeVisible()
   await page.waitForTimeout(500)
   await shot('signin')
   await signIn(page)

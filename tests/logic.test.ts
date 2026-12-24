@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { cleanKey, deriveFrom, newKey, seal, setLock, unseal } from '../src/crypto'
 import {
   describeRepeat,
   occursOn,
@@ -255,4 +256,41 @@ it('steps a task past its neighbors and what is nested under them', () => {
     'acbd',
     'abdc',
   ])
+})
+
+describe('keys', () => {
+  const key = newKey()
+  it('forgives how a key is typed but catches typos', () => {
+    const clean = cleanKey(key)!
+    expect(clean).toHaveLength(25)
+    expect(cleanKey(` ${key.toUpperCase().replaceAll('0', 'O').replaceAll('1', 'l').replaceAll('-', ' ')} `)).toBe(clean)
+    for (let i = 0; i < 25; i++) {
+      for (const c of '07ahz') if (clean[i] !== c) expect(cleanKey(clean.slice(0, i) + c + clean.slice(i + 1))).toBeNull()
+    }
+    expect([cleanKey(''), cleanKey('password'), cleanKey(clean.slice(1))]).toEqual([null, null, null])
+  })
+  it('always gives the same sign-in, or everyone would be locked out', () => {
+    // Fixed values: if this ever fails, existing keys would stop working.
+    const { email, password, lock } = deriveFrom('0'.repeat(25))
+    expect([email, password, btoa(String.fromCharCode(...lock))]).toMatchInlineSnapshot(`
+      [
+        "20ea19f73de1b87e1cb62a6f7f606620@poof.example",
+        "QWzDtLfMvrnqcesdSK9DOnx+nJB8aWIEZStaY0KcOAQ=",
+        "ZTNMiTnWfqWD4IZ/3D96RSfWuj5qHwkgSrM7qbZLwdA=",
+      ]
+    `)
+  })
+  it('locks words so only the same key opens them', () => {
+    setLock(deriveFrom(cleanKey(key)!).lock)
+    const texts = ['', 'Milk.', 'Élan 🎉', 'x'.repeat(63), 'x'.repeat(64), 'long '.repeat(5000)]
+    const sealed = texts.map(seal)
+    setLock(deriveFrom(cleanKey(key)!).lock) // also empties the cache of known words
+    expect(sealed.map(unseal)).toEqual(texts)
+    expect(seal('Milk.')).not.toBe(seal('Milk.'))
+    expect(seal('a').length).toBe(seal('a much longer task than that').length)
+    const damaged = sealed[1]!.slice(0, 50) + (sealed[1]![50] === 'A' ? 'B' : 'A') + sealed[1]!.slice(51)
+    expect(unseal(damaged)).toBeNull()
+    setLock(deriveFrom(cleanKey(newKey())!).lock)
+    expect([...sealed, 'Milk.', 'v1.', 'v1.???'].map(unseal)).toEqual(Array(9).fill(null))
+  })
 })

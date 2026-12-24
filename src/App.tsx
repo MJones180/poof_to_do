@@ -1,5 +1,6 @@
-import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, type User } from 'firebase/auth'
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { onAuthStateChanged, signInWithEmailAndPassword, type User } from 'firebase/auth'
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent } from 'react'
+import { cleanKey, deriveFrom, forgetLock, loadLock, saveLock, setLock } from './crypto'
 import * as store from './data'
 import { auth } from './firebase'
 import { rowKeys, useOnline, useRoute, useShortcuts, useTaskArrows, useToday } from './hooks'
@@ -40,72 +41,62 @@ import { Calendar, Icon, isDoubleTap, poof, Sheet } from './ui'
 export function App() {
   const [user, setUser] = useState<User | null>()
   useEffect(() => onAuthStateChanged(auth, setUser), [])
+  // Signing in to the same account again doesn't count as a change, so check once more.
+  const [, recheck] = useReducer((n: number) => n + 1, 0)
   if (user === undefined) return null
-  return user ? <Main uid={user.uid} /> : <SignIn />
+  return user && loadLock(user.email) ? <Main uid={user.uid} /> : <SignIn onDone={recheck} />
 }
 
-function SignIn() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
+function SignIn({ onDone }: { onDone: () => void }) {
+  const [typed, setTyped] = useState('')
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function run(action: () => Promise<unknown>, success = '') {
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    const key = cleanKey(typed)
+    if (!key) return setMessage('That key has a typo or is missing part.')
     setBusy(true)
     setMessage('')
+    const { email, password, lock } = deriveFrom(key)
     try {
-      await action()
-      setMessage(success)
+      // Saved first, because the app opens the moment sign-in goes through.
+      setLock(lock)
+      saveLock(email, lock)
+      await signInWithEmailAndPassword(auth, email, password)
+      onDone()
     } catch (error) {
+      forgetLock()
       const code = (error as { code?: string }).code
       setMessage(
         code === 'auth/network-request-failed'
           ? 'You’re offline. Connect once to sign in.'
           : code === 'auth/too-many-requests'
             ? 'Too many tries. Wait a few minutes and try again.'
-            : 'That email and password don’t match.',
+            : 'That key doesn’t match an account.',
       )
+      setBusy(false)
     }
-    setBusy(false)
-  }
-
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    void run(() => signInWithEmailAndPassword(auth, email, password))
   }
 
   return (
     <main className="signin">
       <h1>Poof</h1>
-      <form onSubmit={submit}>
+      <form onSubmit={(e) => void submit(e)}>
+        {/* Password managers want a name to save the key under. */}
+        <input type="text" name="username" autoComplete="username" value="Poof" readOnly hidden />
         <label>
-          Email
-          <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
-        </label>
-        <label>
-          Password
+          Your key
           <input
             type="password"
             autoComplete="current-password"
             required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
           />
         </label>
         <button className="button" disabled={busy}>
           Sign in
-        </button>
-        <button
-          className="link"
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            email
-              ? void run(() => sendPasswordResetEmail(auth, email), 'Check your email for a reset link.')
-              : setMessage('Type your email first.')
-          }
-        >
-          Forgot password?
         </button>
       </form>
       <p className="message" role="status">
@@ -131,7 +122,7 @@ const UNFILED = 'unfiled'
 const NONE: CollectionTask[] = []
 
 function Main({ uid }: { uid: string }) {
-  const { data, ready, denied } = store.useData(uid)
+  const { data, ready, denied, unreadable } = store.useData(uid)
   const today = useToday()
   const [route, go] = useRoute()
   const [open, setOpen] = useState<Open | null>(null)
@@ -174,6 +165,9 @@ function Main({ uid }: { uid: string }) {
   useEffect(() => {
     if (failed) show('A change couldn’t be saved')
   }, [failed, show])
+  useEffect(() => {
+    if (unreadable) show(`${unreadable === 1 ? '1 item' : `${unreadable} items`} couldn’t be unlocked`)
+  }, [unreadable, show])
   useEffect(() => {
     const stale = staleDismissals(data.everydayDismissals, today)
     if (stale.length) store.clearDismissals(stale)

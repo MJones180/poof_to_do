@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "build:emulator": "VITE_AUTH_PORT=9199 VITE_FIRESTORE_PORT=8180 vite build --mode emulator --outDir dist-emulator",
     "test": "vitest run tests/logic.test.ts",
+    "new-key": "node scripts/new-key.ts",
     "icons": "node scripts/icons.mjs",
     "deploy": "npm test && npm run build && firebase deploy --only hosting,firestore",
     "test:all": "npm test && npm run build:emulator && firebase emulators:exec --config firebase.test.json --project demo-poof --only auth,firestore \"sh scripts/check.sh\""
@@ -17,6 +18,8 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@noble/ciphers": "^2.5.0",
+    "@noble/hashes": "^2.5.1",
     "firebase": "^13.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

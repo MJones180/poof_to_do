@@ -7,19 +7,22 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test'
+import { cleanKey, deriveFrom, newKey, setLock, unseal } from '../../src/crypto'
 
-let email = ''
+let key = ''
 export let uid = ''
 const opened: BrowserContext[] = []
 // Every test gets a brand-new account, and its extra devices are closed afterwards.
 export const test = base.extend<{ account: void }>({
   account: [
     async ({}, use) => {
-      email = `${crypto.randomUUID()}@example.com`
+      key = newKey()
+      const { email, password, lock } = deriveFrom(cleanKey(key)!)
+      setLock(lock)
       const res = await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password: 'secret123' }),
+        body: JSON.stringify({ email, password }),
       })
       uid = (await res.json()).localId
       await use()
@@ -31,8 +34,7 @@ export const test = base.extend<{ account: void }>({
 
 export async function signIn(page: Page) {
   await page.goto('/')
-  await page.getByLabel('Email').fill(email)
-  await page.getByLabel('Password').fill('secret123')
+  await page.getByLabel('Your key').fill(key)
   await page.getByRole('button', { name: 'Sign in' }).click()
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
 }
@@ -98,6 +100,13 @@ export async function server(kind: string): Promise<Record<string, any>[]> {
       ])
       out.push({ id: d.name.split('/').pop(), ...Object.fromEntries(fields) })
       const added = out.at(-1)!
+      // Nobody's words may ever reach the server unlocked.
+      for (const k of ['text', 'movedText', 'name']) {
+        if (added[k] === undefined) continue
+        const words = unseal(added[k])
+        if (words === null) throw new Error(`${kind}.${k} is not locked: ${added[k]}`)
+        added[k] = words
+      }
       added.text ??= added.movedText
       if (added.text === undefined) delete added.text
     }

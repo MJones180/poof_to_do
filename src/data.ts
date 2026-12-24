@@ -14,6 +14,7 @@ import {
   type DocumentData,
 } from 'firebase/firestore'
 import { useEffect, useState, useSyncExternalStore } from 'react'
+import { forgetLock, seal, unseal } from './crypto'
 import { auth, db } from './firebase'
 import {
   between,
@@ -44,16 +45,26 @@ const ref = (kind: Kind, id: string) => doc(col(kind), id)
 
 // ---- Reading ----
 
+// These hold a person's own words. They are locked on the way out and unlocked on the way in.
+const WORDS = ['text', 'movedText', 'name']
+const locked = <T extends object>(fields: T): T =>
+  Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, WORDS.includes(k) && typeof v === 'string' ? seal(v) : v])) as T
+
 // movedText is a spare copy of the words, written by a move (see moveTasks). It only
 // matters if the task was deleted elsewhere and the move brought it back.
+// Null means the words can't be unlocked. Such an item is left out, never written over.
 function read(id: string, { movedText, ...fields }: DocumentData) {
   const text = fields.text ?? movedText
-  return { ...fields, id, ...(text === undefined ? {} : { text: tidy(text) }) }
+  const words = text === undefined ? {} : { text: unseal(text) }
+  const name = fields.name === undefined ? {} : { name: unseal(fields.name) }
+  if (words.text === null || name.name === null) return null
+  return { ...fields, id, ...name, ...(words.text === undefined ? {} : { text: tidy(words.text) }) }
 }
 
 export function useData(uid: string) {
   const [data, setData] = useState<Partial<Data>>({})
   const [denied, setDenied] = useState(false)
+  const [unreadable, setUnreadable] = useState<Partial<Record<Kind, number>>>({})
   useEffect(() => {
     setData({})
     setDenied(false)
@@ -63,7 +74,9 @@ export function useData(uid: string) {
         collection(db, 'users', uid, kind),
         (snap) => {
           const docs = snap.docs.map((d) => read(d.id, d.data()))
-          setData((old) => ({ ...old, [kind]: docs }))
+          const good = docs.filter((d) => d !== null)
+          setUnreadable((old) => ({ ...old, [kind]: docs.length - good.length }))
+          setData((old) => ({ ...old, [kind]: good }))
         },
         (error) => {
           console.error(error)
@@ -74,7 +87,7 @@ export function useData(uid: string) {
     return () => stops.forEach((stop) => stop())
   }, [uid])
   const ready = (Object.keys(EMPTY) as Kind[]).every((kind) => data[kind])
-  return { data: { ...EMPTY, ...data }, ready, denied }
+  return { data: { ...EMPTY, ...data }, ready, denied, unreadable: Object.values(unreadable).reduce((a, b) => a + b, 0) }
 }
 
 // ---- Sync status ----
@@ -128,7 +141,7 @@ function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items:
   for (let i = 0; i < items.length; i += 400) {
     const batch = writeBatch(db)
     items.slice(i, i + 400).forEach(({ text, indent }, j) => {
-      batch.set(refs[i + j]!, { text: tidy(text), indent, ...place, order: order + i + j })
+      batch.set(refs[i + j]!, locked({ text: tidy(text), indent, ...place, order: order + i + j }))
     })
     send(batch.commit())
   }
@@ -142,7 +155,7 @@ export const addCollectionTasks = (items: NewTask[], collectionId: string, list:
 
 export function addCollections(names: string[], list: Ordered[]) {
   const order = nextOrder(list)
-  names.forEach((name, i) => send(setDoc(doc(col('collections')), { name, order: order + i })))
+  names.forEach((name, i) => send(setDoc(doc(col('collections')), locked({ name, order: order + i }))))
 }
 
 // Tucks nested tasks away, or brings them back when the list is empty.
@@ -156,7 +169,7 @@ export function patch(kind: OrderedKind, patches: Patch[]) {
   for (let i = 0; i < patches.length; i += 400) {
     const batch = writeBatch(db)
     for (const { id, ...fields } of patches.slice(i, i + 400)) {
-      const values = Object.entries(fields).map(([k, v]) => [k, v === undefined ? deleteField() : v])
+      const values = Object.entries(locked(fields)).map(([k, v]) => [k, v === undefined ? deleteField() : v])
       batch.update(ref(kind, id), Object.fromEntries(values))
     }
     send(batch.commit())
@@ -173,7 +186,7 @@ function place(tasks: (DailyTask | CollectionTask)[]) {
   for (const { id, ...fields } of tasks) {
     const [to, other] =
       'date' in fields ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
-    batch.set(ref(to, id), fields)
+    batch.set(ref(to, id), locked(fields))
     batch.delete(ref(other, id))
   }
   send(batch.commit())
@@ -198,8 +211,8 @@ export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target,
       const from = 'date' in task ? 'dailyTasks' : 'collectionTasks'
       const to = 'date' in target ? 'dailyTasks' : 'collectionTasks'
       // Staying in the same place, leave the words alone: another device may have edited them.
-      if (from === to) batch.set(ref(to, task.id), { ...fields, movedText: task.text }, { merge: true })
-      else batch.set(ref(to, task.id), { ...fields, text: task.text, ...(task.folded ? { folded: task.folded } : {}) })
+      if (from === to) batch.set(ref(to, task.id), locked({ ...fields, movedText: task.text }), { merge: true })
+      else batch.set(ref(to, task.id), locked({ ...fields, text: task.text, ...(task.folded ? { folded: task.folded } : {}) }))
       batch.delete(ref(to === 'dailyTasks' ? 'collectionTasks' : 'dailyTasks', task.id))
     }
     send(batch.commit())
@@ -215,8 +228,9 @@ export function putBack(before: (DailyTask | CollectionTask)[], now: Map<string,
       const [to, other] =
         'date' in fields ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
       const { text: _, folded: __, ...spot } = fields
-      if ('date' in current === 'date' in fields) batch.set(ref(to, id), { ...spot, movedText: current.text }, { merge: true })
-      else batch.set(ref(to, id), { ...spot, text: current.text, ...(current.folded ? { folded: current.folded } : {}) })
+      if ('date' in current === 'date' in fields)
+        batch.set(ref(to, id), locked({ ...spot, movedText: current.text }), { merge: true })
+      else batch.set(ref(to, id), locked({ ...spot, text: current.text, ...(current.folded ? { folded: current.folded } : {}) }))
       batch.delete(ref(other, id))
     }
     send(batch.commit())
@@ -227,7 +241,7 @@ export function putBack(before: (DailyTask | CollectionTask)[], now: Map<string,
 export function editTask(task: DailyTask | CollectionTask, text: string) {
   const [here, there] =
     'date' in task ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
-  const change = { text: tidy(text) }
+  const change = locked({ text: tidy(text) })
   send(
     updateDoc(ref(here, task.id), change).catch((error) => {
       // Moved on another device in the meantime: follow it there.
@@ -246,7 +260,7 @@ export function deleteTask(task: DailyTask | CollectionTask) {
 
 export function removeEveryday({ id, ...fields }: EverydayTask) {
   send(deleteDoc(ref('everydayTasks', id)))
-  return () => send(setDoc(ref('everydayTasks', id), fields))
+  return () => send(setDoc(ref('everydayTasks', id), locked(fields)))
 }
 
 export function dismissEveryday(everydayTaskId: string, date: string) {
@@ -276,6 +290,7 @@ export async function signOut() {
     new Promise<boolean>((resolve) => setTimeout(resolve, 1500, false)),
   ])
   await authSignOut(auth)
+  forgetLock()
   if (synced) {
     await terminate(db)
     await clearIndexedDbPersistence(db).catch(() => {})
