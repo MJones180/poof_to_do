@@ -12,9 +12,10 @@ import {
   waitForPendingWrites,
   writeBatch,
   type DocumentData,
+  type WriteBatch,
 } from 'firebase/firestore'
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { forgetLock, seal, unseal } from './crypto'
+import { forgetDrafts, forgetLock, seal, unseal } from './crypto'
 import { auth, db } from './firebase'
 import {
   between,
@@ -69,24 +70,34 @@ export function useData(uid: string) {
     setData({})
     setDenied(false)
     watchPending()
-    const stops = (Object.keys(EMPTY) as Kind[]).map((kind) =>
-      onSnapshot(
-        collection(db, 'users', uid, kind),
-        (snap) => {
-          const docs = snap.docs.map((d) => read(d.id, d.data()))
-          const good = docs.filter((d) => d !== null)
-          // Daily tasks are a flat list. Older ones may still have an indent saved.
-          if (kind === 'everydayTasks') good.forEach((d) => delete (d as Ordered).indent)
-          setUnreadable((old) => ({ ...old, [kind]: docs.length - good.length }))
-          setData((old) => ({ ...old, [kind]: good }))
-        },
-        (error) => {
-          console.error(error)
-          if (error.code === 'permission-denied') setDenied(true)
-        },
-      ),
-    )
-    return () => stops.forEach((stop) => stop())
+    let over = false
+    const stops = new Map<Kind, () => void>()
+    const listen = (kind: Kind) =>
+      stops.set(
+        kind,
+        onSnapshot(
+          collection(db, 'users', uid, kind),
+          (snap) => {
+            const docs = snap.docs.map((d) => read(d.id, d.data()))
+            const good = docs.filter((d) => d !== null)
+            // Daily tasks are a flat list. Older ones may still have an indent saved.
+            if (kind === 'everydayTasks') good.forEach((d) => delete (d as Ordered).indent)
+            setUnreadable((old) => ({ ...old, [kind]: docs.length - good.length }))
+            setData((old) => ({ ...old, [kind]: good }))
+          },
+          (error) => {
+            console.error(error)
+            if (error.code === 'permission-denied') setDenied(true)
+            // An error ends the live updates for good, so start them again.
+            else setTimeout(() => over || listen(kind), 5000)
+          },
+        ),
+      )
+    ;(Object.keys(EMPTY) as Kind[]).forEach(listen)
+    return () => {
+      over = true
+      stops.forEach((stop) => stop())
+    }
   }, [uid])
   const ready = (Object.keys(EMPTY) as Kind[]).every((kind) => data[kind])
   return { data: { ...EMPTY, ...data }, ready, denied, unreadable: Object.values(unreadable).reduce((a, b) => a + b, 0) }
@@ -281,17 +292,27 @@ export function clearDismissals(stale: Dismissal[]) {
   stale.forEach((d) => send(deleteDoc(ref('everydayDismissals', d.id))))
 }
 
-export function deleteCollection(id: string, tasks: CollectionTask[]) {
-  const refs = [...tasks.map((t) => ref('collectionTasks', t.id)), ref('collections', id)]
-  for (let i = 0; i < refs.length; i += 400) {
-    const batch = writeBatch(db)
-    refs.slice(i, i + 400).forEach((r) => batch.delete(r))
-    send(batch.commit())
+export function deleteCollection({ id, ...fields }: Collection, tasks: CollectionTask[]) {
+  const docs = [
+    ...tasks.map(({ id, ...task }) => ({ at: ref('collectionTasks', id), fields: task as object })),
+    { at: ref('collections', id), fields },
+  ]
+  const each = (write: (batch: WriteBatch, item: (typeof docs)[number]) => void) => {
+    for (let i = 0; i < docs.length; i += 400) {
+      const batch = writeBatch(db)
+      docs.slice(i, i + 400).forEach((item) => write(batch, item))
+      send(batch.commit())
+    }
   }
+  each((batch, { at }) => batch.delete(at))
+  return () => each((batch, { at, fields }) => batch.set(at, locked(fields)))
 }
 
 // Wipes this device's copy too, unless it holds changes that haven't synced yet.
+let leaving = false
+export const isLeaving = () => leaving
 export async function signOut() {
+  leaving = true
   // Ask again rather than trust the indicator: another tab may have made changes.
   const synced = await Promise.race([
     waitForPendingWrites(db).then(() => navigator.onLine),
@@ -299,9 +320,11 @@ export async function signOut() {
   ])
   await authSignOut(auth)
   forgetLock()
+  forgetDrafts()
   if (synced) {
     await terminate(db)
-    await clearIndexedDbPersistence(db).catch(() => {})
+    // Another open tab can hold this up. The words left behind are locked either way.
+    await Promise.race([clearIndexedDbPersistence(db).catch(() => {}), new Promise((done) => setTimeout(done, 3000))])
   }
   location.reload()
 }

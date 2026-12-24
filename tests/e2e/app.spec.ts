@@ -560,7 +560,7 @@ test('links open, and the rest of the task still edits', async ({ page }) => {
   if (!test.info().project.name.includes('phone')) {
     await page.waitForTimeout(500) // the page has finished sliding in
     const fill = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
-    for (const link of [links.nth(0), page.getByRole('button', { name: 'Download backup' })]) {
+    for (const link of [links.nth(0), page.getByRole('button', { name: 'Edit daily tasks' })]) {
       await link.scrollIntoViewIfNeeded()
       const before = [await fill(link), JSON.stringify(await link.boundingBox())]
       await link.hover()
@@ -568,7 +568,7 @@ test('links open, and the rest of the task still edits', async ({ page }) => {
       expect(await fill(link)).not.toBe(before[0])
       expect(JSON.stringify(await link.boundingBox())).toBe(before[1]) // nothing shifts
       await page.screenshot({
-        path: `test-results/shots/hover-${link === links.nth(0) ? 'x' : (await link.textContent())!.slice(0, 4)}.png`,
+        path: `test-results/shots/hover-${link === links.nth(0) ? 'x' : (await link.textContent())!.trim().slice(0, 4)}.png`,
       })
     }
   }
@@ -999,6 +999,22 @@ test('words that can’t be unlocked are reported, not shown or changed', async 
   expect((await (await fetch(url, { headers })).json()).fields.text.stringValue).toBe('v1.bm90IHJlYWw=')
 })
 
+test('settings holds the backup, shortcuts and signing out', async ({ page, isMobile }) => {
+  await signIn(page)
+  await page.waitForTimeout(1200)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-hugo.png` })
+  await page.getByRole('button', { name: 'Settings' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Settings' })
+  await expect(sheet.locator('.settings button:visible')).toHaveText(
+    isMobile ? ['Download backup', 'Sign out'] : ['Download backup', 'Shortcuts', 'Sign out'],
+  )
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-settings.png` })
+  if (isMobile) return
+  await sheet.getByRole('button', { name: 'Shortcuts' }).click()
+  await expect(page.getByRole('dialog', { name: 'Shortcuts' })).toBeVisible()
+})
+
 test('the backup holds everything', async ({ page, isMobile }) => {
   await signIn(page)
   await add(page, 'trip', ' pack')
@@ -1009,6 +1025,7 @@ test('the backup holds everything', async ({ page, isMobile }) => {
   await page.keyboard.press('Enter')
   await expect(region(page, 'Books').locator('.text')).toHaveCount(1)
   if (isMobile) await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: undefined }))
+  await page.getByRole('button', { name: 'Settings' }).click()
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()])
   const text = await readFile(await file.path(), 'utf8')
   expect(text).toContain('DAILY\n- Water.\n')
@@ -1030,6 +1047,7 @@ test('signing out hides everything', async ({ page }) => {
   await signIn(page)
   await add(page, 'private')
   await synced(page)
+  await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByText('private')).toHaveCount(0)

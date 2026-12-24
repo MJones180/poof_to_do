@@ -67,10 +67,13 @@ button:disabled { cursor: default; }
 
 /* Header */
 header { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px 28px; padding-block: 28px 0; }
+.wordmark, .logo { display: inline-flex; align-items: center; gap: .3em; }
+.wordmark .icon, .logo .icon { width: 1.15em; height: 1.15em; color: var(--accent); }
 .wordmark { font: 700 26px/1 var(--heading); letter-spacing: -0.02em; color: var(--text); }
 nav { display: flex; gap: 4px; }
 nav a { padding: 8px 18px; border-radius: var(--pill); font: 700 17px/1.4 var(--heading); transition: background-color .2s; }
 nav a[aria-current] { background: var(--surface); }
+.tools { display: flex; }
 .sync { margin-left: auto; font-size: 15px; white-space: nowrap; }
 .sync > span { display: flex; align-items: center; gap: 8px; animation: fade .3s both; }
 .sync > span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--primary-1); }
@@ -98,7 +101,7 @@ main, .page { animation: arrive .4s var(--ease); }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; margin-right: -6px; padding: 0 14px 0 11px; border: 0; border-radius: var(--pill); background: var(--surface); color: var(--link); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s; }
 .chip .icon { width: 16px; height: 16px; }
 .chip:hover { background: var(--hover); color: var(--on-hover); }
-.everyday .tasks:not(:empty) { margin-bottom: 0; }
+.everyday .tasks:not(:empty) { margin: 10px 0 0; }
 .everyday .tasks .row { min-height: 46px; margin-inline: 0 -10px; }
 /* Lines the words up with the tasks below, which have a drag handle. */
 .everyday .text { margin-left: 20px; }
@@ -248,7 +251,10 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 .shortcuts div { display: flex; align-items: center; gap: 16px; padding: 6px 0; }
 .shortcuts dt { flex: none; min-width: 104px; padding: 6px 12px; border-radius: 14px; background: var(--surface); color: var(--link); font: 700 15px/1.3 var(--heading); text-align: center; }
 .shortcuts dd { margin: 0; }
-.new-collection .add { background: var(--surface); }
+/* An outline and a plus, so it doesn't read as another box for tasks. */
+.add-new { gap: 10px; padding-left: 20px; border: 2px dashed color-mix(in srgb, var(--link) 35%, transparent); background: none; color: var(--link); transition: background-color .2s, border-color .2s; }
+.add-new input { font: 700 17px/1.4 var(--heading); }
+.add-new:hover, .add-new:focus-within { border-color: transparent; background: var(--surface); }
 .rename {
   flex: 1 1 260px;
   height: 1.4em;
@@ -283,7 +289,7 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 @media (hover: none) {
   .swipes .round { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .swipes { padding-right: 10px; }
-  .keys { display: none; }
+  .settings .keys { display: none; }
 }
 
 /* Dialogs */
@@ -338,7 +344,14 @@ h3 + .choices { margin-top: 12px; }
 .poof { position: fixed; z-index: 3; width: 11px; height: 11px; border-radius: 50%; background: var(--primary-1); pointer-events: none; }
 .poof:nth-of-type(even) { background: var(--primary-2); }
 
-footer { padding-bottom: 88px; margin-left: -8px; }
+/* Hugo peeks over the top of today's box. */
+.hugo { position: relative; isolation: isolate; }
+.hugo > img { position: absolute; z-index: -1; right: 56px; bottom: calc(100% - 6px); width: auto; height: 138px; pointer-events: none; animation: peek .7s .35s var(--ease) both; }
+
+/* Settings: a short menu. */
+.settings { display: grid; gap: 10px; margin-top: 20px; }
+.settings button { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 22px; border: 0; border-radius: 28px; background: var(--surface); color: var(--link); font: 700 17px/1.4 var(--heading); transition: background-color .2s, color .2s; }
+.settings button:hover { background: var(--hover); color: var(--on-hover); }
 
 /* Sign in */
 .signin { width: min(400px, 100%); margin: auto; flex: none; }
@@ -353,6 +366,7 @@ footer { padding-bottom: 88px; margin-left: -8px; }
 .message { min-height: 1.6em; text-align: center; }
 
 @keyframes arrive { from { opacity: 0; translate: 0 8px; } }
+@keyframes peek { from { transform: translateY(100%); } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes dim { from { opacity: 0; } }
 
@@ -369,6 +383,7 @@ footer { padding-bottom: 88px; margin-left: -8px; }
   nav { gap: 0; margin-left: -12px; }
   nav a { padding: 8px 12px; font-size: 15px; }
   main { padding-top: 28px; }
+  .hugo > img { right: 24px; height: 104px; }
   .week { gap: 0; margin: 0 -14px 28px; }
   .week > .round { width: 32px; }
   .week-days { gap: 4px; }

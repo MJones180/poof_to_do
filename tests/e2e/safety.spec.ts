@@ -172,12 +172,31 @@ test('fast typing, two tabs and signing out offline lose nothing', async ({ page
   await offline(page, true)
   await add(page, 'offline then signed out')
   await expect(texts(page)).toHaveCount(42)
+  await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
   await offline(page, false)
   await signIn(page)
   await expect(texts(page)).toHaveCount(42)
   await expect.poll(names, { timeout: 25_000 }).toHaveLength(42)
+})
+
+test('closing the tab in the middle of an edit asks first', async ({ page }) => {
+  await signIn(page)
+  await add(page, 'milk')
+  let asked = 0
+  page.on('dialog', (d) => {
+    asked++
+    void d.accept()
+  })
+  await texts(page).click()
+  await page.reload()
+  expect(asked).toBe(0) // nothing typed, nothing to lose
+  await texts(page).click()
+  await page.getByLabel('Edit task').press('End')
+  await page.keyboard.type(' and eggs')
+  await page.reload()
+  expect(asked).toBe(1)
 })
 
 test('day changes and idle devices write nothing to tasks', async ({ browser, contextOptions }) => {

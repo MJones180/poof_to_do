@@ -40,10 +40,25 @@ import { Calendar, Icon, Sheet } from './ui'
 
 export function App() {
   const [user, setUser] = useState<User | null>()
-  useEffect(() => onAuthStateChanged(auth, setUser), [])
+  const uid = useRef<string>(undefined)
+  useEffect(
+    () =>
+      onAuthStateChanged(auth, (next) => {
+        // Signed out or switched to someone else in another tab: start afresh, so nothing
+        // of one person's (key, undo steps, open lists) carries over to the next.
+        if (uid.current && uid.current !== next?.uid && !store.isLeaving()) {
+          setUser(null)
+          return location.reload()
+        }
+        uid.current = next?.uid
+        setUser(next)
+      }),
+    [],
+  )
   // Signing in to the same account again doesn't count as a change, so check once more.
   const [, recheck] = useReducer((n: number) => n + 1, 0)
-  if (user === undefined) return null
+  // While signing out the page is about to reload, so show nothing that could be typed into.
+  if (user === undefined || store.isLeaving()) return null
   return user && loadLock(user.email) ? <Main uid={user.uid} /> : <SignIn onDone={recheck} />
 }
 
@@ -82,7 +97,10 @@ function SignIn({ onDone }: { onDone: () => void }) {
 
   return (
     <main className="signin">
-      <h1>Poof</h1>
+      <h1 className="logo">
+        <Icon name="logo" />
+        Poof
+      </h1>
       <form onSubmit={(e) => void submit(e)}>
         {/* Password managers want a name to save the key under. */}
         <input type="text" name="username" autoComplete="username" value="Poof" readOnly hidden />
@@ -108,6 +126,7 @@ type Open =
   | { sheet: 'remove-daily'; task: EverydayTask }
   | { sheet: 'search' }
   | { sheet: 'shortcuts' }
+  | { sheet: 'settings' }
   | { sheet: 'delete-collection'; collection: Collection }
 
 // Tasks whose collection was deleted on another device show up here instead of vanishing.
@@ -253,7 +272,7 @@ function Main({ uid }: { uid: string }) {
   const findTask = (id: string) => [...latest.current.dailyTasks, ...latest.current.collectionTasks].find((t) => t.id === id)
   function edit(task: DailyTask | CollectionTask, words: string) {
     const text = tidy(words)
-    if (text === task.text) return
+    if (text === task.text || auth.currentUser?.uid !== uid) return
     store.editTask(task, text)
     const undoEdit = () => {
       const now = findTask(task.id)
@@ -264,7 +283,8 @@ function Main({ uid }: { uid: string }) {
   }
   function editEveryday(task: EverydayTask, words: string) {
     const text = tidy(words)
-    if (text !== task.text) show(`Edited “${text}”`, change('everydayTasks', [{ id: task.id, text }]), 'edit')
+    if (text !== task.text && auth.currentUser?.uid === uid)
+      show(`Edited “${text}”`, change('everydayTasks', [{ id: task.id, text }]), 'edit')
   }
 
   // The open task as it is now, with what's nested under it.
@@ -379,6 +399,7 @@ function Main({ uid }: { uid: string }) {
           list={`day:${day}`}
           tasks={daily}
           addLabel="Add a task"
+          place={day === today ? 'today' : day}
           onAdd={addToDay}
           onFold={(task, folded) => store.setFolded('dailyTasks', task.id, folded)}
           onShift={(tasks, by) => shift('dailyTasks', tasks, by)}
@@ -412,6 +433,7 @@ function Main({ uid }: { uid: string }) {
   const collectionList = (id: string, addLabel: string) => (
     <TaskList
       list={`collection:${id}`}
+      place={id}
       tasks={tasksIn(id)}
       addLabel={addLabel}
       onAdd={(items) => added(items, store.addCollectionTasks(items, id, tasksIn(id)))}
@@ -472,6 +494,7 @@ function Main({ uid }: { uid: string }) {
     <>
       <header>
         <a className="wordmark" href="#/">
+          <Icon name="logo" />
           Poof
         </a>
         <nav>
@@ -486,9 +509,20 @@ function Main({ uid }: { uid: string }) {
           </a>
         </nav>
         <SyncStatus />
-        <button className="round" type="button" title="Search" aria-label="Search" onClick={() => setOpen({ sheet: 'search' })}>
-          <Icon name="search" />
-        </button>
+        <div className="tools">
+          <button className="round" type="button" title="Search" aria-label="Search" onClick={() => setOpen({ sheet: 'search' })}>
+            <Icon name="search" />
+          </button>
+          <button
+            className="round"
+            type="button"
+            title="Settings"
+            aria-label="Settings"
+            onClick={() => setOpen({ sheet: 'settings' })}
+          >
+            <Icon name="cog" />
+          </button>
+        </div>
       </header>
 
       <DragArea onDropInto={dropInto}>
@@ -500,12 +534,17 @@ function Main({ uid }: { uid: string }) {
                 <p className="lead">{longDate(today, today)}</p>
               </div>
             </div>
-            {dayCard}
+            <div className="hugo">
+              <img src="/images/hugo.webp" width="313" height="400" alt="" />
+              {dayCard}
+            </div>
             <h2 className="divider">Collections</h2>
             {collectionCards}
             <div className="new-collection">
               <AddForm
                 label="New collection"
+                place="collections"
+                icon="plus"
                 onAdd={(items) =>
                   store.addCollections(
                     items.map((t) => t.text),
@@ -557,6 +596,8 @@ function Main({ uid }: { uid: string }) {
             <div className="new-collection">
               <AddForm
                 label="New collection"
+                place="collections"
+                icon="plus"
                 onAdd={(items) =>
                   store.addCollections(
                     items.map((t) => t.text),
@@ -592,18 +633,24 @@ function Main({ uid }: { uid: string }) {
         )}
       </DragArea>
 
-      <footer>
-        <button className="link" type="button" onClick={() => void saveFile(`poof-${today}.txt`, backupText(data, today))}>
-          Download backup
-        </button>
-        <button className="link keys" type="button" onClick={() => setOpen({ sheet: 'shortcuts' })}>
-          Shortcuts
-        </button>
-        <button className="link" type="button" onClick={() => void store.signOut()}>
-          Sign out
-        </button>
-      </footer>
-
+      {open?.sheet === 'settings' && (
+        <Sheet title="Settings" onClose={close}>
+          <div className="settings">
+            <button type="button" onClick={() => void saveFile(`poof-${today}.txt`, backupText(data, today))}>
+              <Icon name="download" />
+              Download backup
+            </button>
+            <button className="keys" type="button" onClick={() => setOpen({ sheet: 'shortcuts' })}>
+              <Icon name="keys" />
+              Shortcuts
+            </button>
+            <button type="button" onClick={() => void store.signOut()}>
+              <Icon name="leave" />
+              Sign out
+            </button>
+          </div>
+        </Sheet>
+      )}
       {open?.sheet === 'move' && (
         <MoveSheet
           task={blockOf(open.task)[0]!}
@@ -680,7 +727,7 @@ function Main({ uid }: { uid: string }) {
               )}
             </Sortable>
           </DragArea>
-          <AddForm label="Add a daily task" onAdd={(items) => added(items, store.addEveryday(items, repeating))} />
+          <AddForm label="Add a daily task" place="daily" onAdd={(items) => added(items, store.addEveryday(items, repeating))} />
           {toastArea}
         </Sheet>
       )}
@@ -712,10 +759,10 @@ function Main({ uid }: { uid: string }) {
               className="button"
               type="button"
               onClick={() => {
-                store.deleteCollection(open.collection.id, tasksIn(open.collection.id))
+                const { name, id } = open.collection
+                show(`Deleted “${name}”`, store.deleteCollection(open.collection, tasksIn(id)))
                 close()
                 go('collections')
-                show('Collection deleted')
               }}
             >
               Delete collection
@@ -989,8 +1036,10 @@ function CollectionTitle({
   onDelete?: () => void
 }) {
   const [draft, setDraft] = useState<string | null>(null)
+  const from = useRef('')
   function save() {
-    if (draft?.trim() && draft.trim() !== name) onRename!(draft.trim())
+    // Compared with the name when renaming began: it may have changed elsewhere since.
+    if (draft?.trim() && draft.trim() !== from.current) onRename!(draft.trim())
     setDraft(null)
   }
   if (draft !== null) {
@@ -1026,7 +1075,14 @@ function CollectionTitle({
       <h1>{name}</h1>
       <div className="day-nav">
         {onRename && (
-          <button className="button quiet" type="button" onClick={() => setDraft(name)}>
+          <button
+            className="button quiet"
+            type="button"
+            onClick={() => {
+              from.current = name
+              setDraft(name)
+            }}
+          >
             Rename
           </button>
         )}

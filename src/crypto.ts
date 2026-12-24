@@ -58,16 +58,32 @@ export function saveLock(email: string, next: Uint8Array) {
 }
 
 // Gets ready to read this account's tasks. False means the key has to be entered again.
+// Always goes by what's saved, since another tab may have signed in as someone else.
 export function loadLock(email: string | null): boolean {
-  const saved = JSON.parse(localStorage.getItem(SAVED) ?? 'null') as { email: string; lock: string } | null
-  if (!saved || saved.email !== email) return false
-  if (!lock) setLock(fromBase64(saved.lock))
-  return true
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVED) ?? 'null') as { email: string; lock: string } | null
+    if (!saved || saved.email !== email) return false
+    if (!lock || toBase64(lock) !== saved.lock) setLock(fromBase64(saved.lock))
+    return true
+  } catch {
+    return false
+  }
 }
 
 export function forgetLock() {
   localStorage.removeItem(SAVED)
   setLock(null)
+}
+
+// Half-typed tasks, kept on this device (locked too) so leaving the page doesn't lose them.
+const DRAFT = 'poof-draft:'
+export function saveDraft(place: string, text: string) {
+  if (text) localStorage.setItem(DRAFT + place, seal(text))
+  else localStorage.removeItem(DRAFT + place)
+}
+export const loadDraft = (place: string) => unseal(localStorage.getItem(DRAFT + place) ?? '') ?? ''
+export function forgetDrafts() {
+  for (const key of Object.keys(localStorage)) if (key.startsWith(DRAFT)) localStorage.removeItem(key)
 }
 
 // ---- Words ----

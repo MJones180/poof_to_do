@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
@@ -9,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Sortable } from './dnd'
+import { loadDraft, saveDraft } from './crypto'
 import { rowKeys } from './hooks'
 import { hiddenIn, linkParts, parseList, stepOrder, withNested, type NewTask, type Ordered } from './logic'
 import { Icon, isDoubleTap, poof } from './ui'
@@ -109,8 +111,19 @@ export function IndentButtons(props: { text: string; indent: number; onShift: (b
   )
 }
 
-export function AddForm({ label, onAdd, nested }: { label: string; onAdd: (items: NewTask[]) => void; nested?: boolean }) {
-  const [text, setText] = useState('')
+export function AddForm(props: {
+  label: string
+  place: string
+  onAdd: (items: NewTask[]) => void
+  nested?: boolean
+  icon?: 'plus'
+}) {
+  const { label, place, onAdd, nested } = props
+  const [text, setDraft] = useState(() => loadDraft(place))
+  function setText(next: string) {
+    setDraft(next)
+    saveDraft(place, next)
+  }
   const [indent, setIndent] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   // Keeps the phone keyboard open when a button is tapped.
@@ -132,7 +145,7 @@ export function AddForm({ label, onAdd, nested }: { label: string; onAdd: (items
 
   return (
     <form
-      className="add"
+      className={props.icon ? 'add add-new' : 'add'}
       onSubmit={(e) => {
         e.preventDefault()
         if (text.trim()) {
@@ -143,6 +156,7 @@ export function AddForm({ label, onAdd, nested }: { label: string; onAdd: (items
         input.current!.focus()
       }}
     >
+      {props.icon && <Icon name={props.icon} />}
       <input
         ref={input}
         onPaste={paste}
@@ -283,19 +297,50 @@ export function TaskText(props: {
   const [draft, setDraft] = useState<string | null>(null)
   const [stay, setStay] = useState(false)
   const caret = useRef(0)
+  // What's being typed, and the words it started from. Saving only when those differ means
+  // just looking at a task never overwrites an edit that arrived from another device.
+  const live = useRef<{ from: string; text: string } | null>(null)
+  const latest = useRef(onSave)
+  useEffect(() => {
+    latest.current = onSave
+  })
+  const commit = useCallback(() => {
+    const next = live.current?.text.trim()
+    if (!next || next === live.current!.from) return
+    live.current!.from = next
+    latest.current(next)
+  }, [])
+  const editing = draft !== null
+  // Leaving in any way saves too: another app, the back button, or a closed tab.
+  useEffect(() => {
+    if (!editing) return
+    const onHide = () => document.visibilityState === 'hidden' && commit()
+    const onClose = (e: BeforeUnloadEvent) => {
+      const { from, text } = live.current ?? { from: '', text: '' }
+      if (text.trim() && text.trim() !== from) e.preventDefault()
+    }
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('beforeunload', onClose)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('beforeunload', onClose)
+      commit()
+    }
+  }, [editing, commit])
   // Editing starts just before the closing period, so more words fit into the sentence.
   function start(typed = '') {
     const at = /[^.]\.$/.test(text) ? text.length - 1 : text.length
     caret.current = at + typed.length
     setStay(false)
-    setDraft(text.slice(0, at) + typed + text.slice(at))
+    const words = text.slice(0, at) + typed + text.slice(at)
+    live.current = { from: text, text: words }
+    setDraft(words)
   }
   if (draft === null) {
     return <Words text={text} tucked={props.tucked} focused={stay} onEdit={start} />
   }
   function save() {
-    const next = draft!.trim()
-    if (next && next !== text) onSave(next)
+    commit()
     setDraft(null)
   }
   return (
@@ -312,6 +357,7 @@ export function TaskText(props: {
           const value = e.target.value.replace(/\s*\n\s*/g, ' ')
           const rest = value.trimStart()
           if (value !== rest && draft) onShift?.(1)
+          if (live.current) live.current.text = rest
           setDraft(rest)
         }}
         onKeyDown={(e) => {
@@ -332,6 +378,7 @@ export function TaskText(props: {
             e.preventDefault()
             e.stopPropagation()
             setStay(hasMouse())
+            live.current = null
             setDraft(null)
           } else if (e.key === 'Backspace' && !selectionStart && !selectionEnd) {
             onShift?.(-1)
@@ -364,6 +411,7 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
   list: string
   tasks: T[]
   addLabel: string
+  place: string
   onAdd: (items: NewTask[]) => void
   onReorder: (changes: Ordered[]) => void
   onShift: (tasks: T[], by: 1 | -1) => void
@@ -425,7 +473,7 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
           )
         }}
       </Sortable>
-      <AddForm label={props.addLabel} onAdd={props.onAdd} nested />
+      <AddForm label={props.addLabel} place={props.place} onAdd={props.onAdd} nested />
     </>
   )
 }
