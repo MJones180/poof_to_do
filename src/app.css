@@ -45,8 +45,7 @@ button:disabled { cursor: default; }
 .button:hover { background: var(--hover); color: var(--on-hover); }
 .button.quiet { background: var(--surface); color: var(--link); }
 .button.quiet:hover { background: var(--hover); color: var(--on-hover); }
-.link { padding: 8px; border: 0; background: none; color: var(--link); font: 500 15px/1.4 var(--body); }
-.link:hover { text-decoration: underline; }
+.link { padding: 8px; border: 0; background: none; border-radius: var(--pill); color: var(--link); font: 500 15px/1.4 var(--body); transition: background-color .2s, color .2s; }
 
 .round {
   flex: none;
@@ -180,7 +179,7 @@ main, .page { animation: arrive .4s var(--ease); }
 .fold .icon { width: 18px; height: 18px; transition: transform .2s; }
 .text[data-tucked]::after { content: attr(data-tucked) / ""; display: inline-block; margin-left: 10px; padding: 4px 9px; border-radius: 12px; background: var(--tint); color: var(--link); font: 700 14px/1 var(--heading); }
 .fold[aria-expanded=false] .icon { transform: rotate(-90deg); }
-.text a { text-decoration: underline; text-underline-offset: 3px; }
+.text a { border-radius: 4px; text-decoration: underline; text-underline-offset: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .2s, box-shadow .2s, color .2s; }
 .tasks:not(:empty) { margin-bottom: 16px; }
 .text { flex: 1; padding-block: 8px; overflow-wrap: anywhere; line-height: 1.45; }
 span.text { cursor: text; }
@@ -265,6 +264,10 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 @media (hover: hover) {
   .slide { border-radius: 24px; transition: background-color .15s; }
   .slide:hover { background: var(--point); }
+  /* The shadow is padding that doesn't move the words around it. */
+  .text a:hover { background: var(--hover); box-shadow: 0 0 0 2px var(--hover); color: var(--on-hover); text-decoration-color: transparent; }
+  .link:hover { background: var(--hover); color: var(--on-hover); }
+  .wordmark:hover { color: var(--accent); }
   .tasks .round, .tasks .grip, .collections > .row > .grip { opacity: 0; }
   .tasks .row:hover .round, .tasks .round:focus-visible, .tasks .row:has(:focus-visible) .round { opacity: 1; }
   .tasks .row:hover .round:disabled { opacity: .35; }

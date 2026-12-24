@@ -557,6 +557,21 @@ test('links open, and the rest of the task still edits', async ({ page }) => {
   await expect(links).toHaveText(['mjones.page/a', 'www.example.com'])
   await expect(links.nth(0)).toHaveAttribute('href', 'https://mjones.page/a')
   await expect(links.nth(1)).toHaveAttribute('href', 'https://www.example.com')
+  if (!test.info().project.name.includes('phone')) {
+    await page.waitForTimeout(500) // the page has finished sliding in
+    const fill = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor)
+    for (const link of [links.nth(0), page.getByRole('button', { name: 'Download backup' })]) {
+      await link.scrollIntoViewIfNeeded()
+      const before = [await fill(link), JSON.stringify(await link.boundingBox())]
+      await link.hover()
+      await page.waitForTimeout(300)
+      expect(await fill(link)).not.toBe(before[0])
+      expect(JSON.stringify(await link.boundingBox())).toBe(before[1]) // nothing shifts
+      await page.screenshot({
+        path: `test-results/shots/hover-${link === links.nth(0) ? 'x' : (await link.textContent())!.slice(0, 4)}.png`,
+      })
+    }
+  }
   await region(page, 'Tasks').getByRole('button', { name: 'Read', exact: true }).click()
   await expect(page.getByLabel('Edit task')).toHaveValue('Read https://mjones.page/a today.')
 })
