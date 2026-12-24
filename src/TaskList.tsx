@@ -12,7 +12,7 @@ import {
 import { Sortable } from './dnd'
 import { loadDraft, saveDraft } from './crypto'
 import { rowKeys } from './hooks'
-import { hiddenIn, linkParts, parseList, stepOrder, withNested, type NewTask, type Ordered } from './logic'
+import { dateKey, hasWords, hiddenIn, linkParts, parseList, stepOrder, withNested, type NewTask, type Ordered } from './logic'
 import { Icon, isDoubleTap, poof } from './ui'
 
 const SWIPE = 72
@@ -119,7 +119,7 @@ export function AddForm(props: {
   icon?: 'plus'
 }) {
   const { label, place, onAdd, nested } = props
-  const [text, setDraft] = useState(() => loadDraft(place))
+  const [text, setDraft] = useState(() => loadDraft(place, dateKey()))
   function setText(next: string) {
     setDraft(next)
     saveDraft(place, next)
@@ -306,7 +306,7 @@ export function TaskText(props: {
   })
   const commit = useCallback(() => {
     const next = live.current?.text.trim()
-    if (!next || next === live.current!.from) return
+    if (!next || !hasWords(next) || next === live.current!.from) return
     live.current!.from = next
     latest.current(next)
   }, [])

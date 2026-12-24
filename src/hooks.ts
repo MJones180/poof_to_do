@@ -158,7 +158,7 @@ export function useTaskArrows() {
       if (!by || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       const target = e.target as HTMLElement
       const inTask = target.closest('.slide')?.querySelector<HTMLElement>('.text')
-      const here = inTask ?? target.closest<HTMLElement>('.add input')
+      const here = inTask ?? target.closest<HTMLElement>('.add input, .found button')
       if (target.closest('.grip') || (!here && target.closest('input, textarea'))) return
       if (target instanceof HTMLTextAreaElement) {
         // In a task that wraps, the arrows move between its lines first.
@@ -167,7 +167,7 @@ export function useTaskArrows() {
         if (wraps && target.selectionStart !== (by < 0 ? 0 : target.value.length)) return
       }
       const root = document.querySelector('dialog[open]') ?? document.querySelector('main')
-      const stops = [...(root?.querySelectorAll<HTMLElement>('.slide .text, .add input') ?? [])]
+      const stops = [...(root?.querySelectorAll<HTMLElement>('.slide .text, .add input, .found button') ?? [])]
       let next: number
       if (here) next = stops.indexOf(here) + by
       else if (last && !last.el.isConnected && last.page === location.hash) next = by > 0 ? last.index : last.index - 1

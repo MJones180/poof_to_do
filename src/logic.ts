@@ -52,13 +52,16 @@ export function longDate(key: string, today: string): string {
 
 // Every task starts with a capital and ends with one period.
 export function tidy(text: string): string {
-  const trimmed = text.trim()
+  const trimmed = text.trim().replace(/\s+\.$/, '.')
   // Left alone: web addresses, and names that are cased on purpose, like iPhone.
   const capital = /^(https?:|www\.)/i.test(trimmed)
     ? trimmed
     : trimmed.replace(/^([^\p{L}\p{N}]*)(\p{Ll})(?!\p{Lu})/u, (_, before: string, first: string) => before + first.toUpperCase())
   return /[.…]$/.test(capital) ? capital : `${capital}.`
 }
+
+// False once everything but the closing period has been cleared away.
+export const hasWords = (text: string) => /[^\s.…]/.test(text)
 
 export function byOrder(a: Ordered, b: Ordered): number {
   return a.order - b.order || (a.id < b.id ? -1 : 1)
@@ -288,12 +291,22 @@ export function parseList(pasted: string): NewTask[] {
 
 export type Part = { text: string; href?: string }
 
+// Punctuation at the end belongs to the sentence, not the address. A closing bracket
+// stays if it was opened inside the address, as in .../Mercury_(planet).
+function trimUrl(url: string): string {
+  const count = (c: string) => url.split(c).length
+  while (/[.,;:!?…'”)\]]$/.test(url)) {
+    if ((url.endsWith(')') && count('(') >= count(')')) || (url.endsWith(']') && count('[') >= count(']'))) break
+    url = url.slice(0, -1)
+  }
+  return url
+}
+
 export function linkParts(text: string): Part[] {
   const parts: Part[] = []
   let at = 0
   for (const match of text.matchAll(/(?:https?:\/\/|www\.)[^\s<>"]+/gi)) {
-    // Punctuation at the end belongs to the sentence, not the address.
-    const url = match[0].replace(/[.,;:!?…'”)\]]+$/, '')
+    const url = trimUrl(match[0])
     if (!/\w\.\w|localhost/.test(url)) continue
     if (match.index > at) parts.push({ text: text.slice(at, match.index) })
     parts.push({ text: url.replace(/^https?:\/\//i, ''), href: /^http/i.test(url) ? url : `https://${url}` })

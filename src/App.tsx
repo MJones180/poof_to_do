@@ -89,7 +89,9 @@ function SignIn({ onDone }: { onDone: () => void }) {
           ? 'You’re offline. Connect once to sign in.'
           : code === 'auth/too-many-requests'
             ? 'Too many tries. Wait a few minutes and try again.'
-            : 'That key doesn’t match an account.',
+            : /credential|not-found|wrong-password|disabled/.test(code ?? '')
+              ? 'That key doesn’t match an account.'
+              : 'Couldn’t sign in. Try again in a moment.',
       )
       setBusy(false)
     }
@@ -134,7 +136,7 @@ const UNFILED = 'unfiled'
 const NONE: CollectionTask[] = []
 
 function Main({ uid }: { uid: string }) {
-  const { data, ready, denied, unreadable } = store.useData(uid)
+  const { data, ready, waiting, denied, unreadable } = store.useData(uid)
   const today = useToday()
   const [route, go] = useRoute()
   const [open, setOpen] = useState<Open | null>(null)
@@ -225,7 +227,10 @@ function Main({ uid }: { uid: string }) {
   if (denied) {
     return (
       <main className="signin">
-        <h1>Poof</h1>
+        <h1 className="logo">
+          <Icon name="logo" />
+          Poof
+        </h1>
         <p>This account can’t use this app.</p>
         <button className="button" type="button" onClick={() => void store.signOut()}>
           Sign out
@@ -233,7 +238,13 @@ function Main({ uid }: { uid: string }) {
       </main>
     )
   }
-  if (!ready) return null
+  if (!ready) {
+    return (
+      <main className="signin">
+        <p className="message slow">Loading your tasks</p>
+      </main>
+    )
+  }
 
   const close = () => setOpen(null)
 
@@ -360,7 +371,16 @@ function Main({ uid }: { uid: string }) {
   }
 
   const openMove = (task: DailyTask | CollectionTask) => setOpen({ sheet: 'move', task })
-  const onDelete = (task: DailyTask | CollectionTask) => show(`Deleted “${task.text}”`, store.deleteTask(task))
+  // Whether a deleted task is around again, changed, because another device moved it.
+  // Undo then leaves it be, rather than doubling it or bringing back older words.
+  const cameBack = (task: DailyTask | CollectionTask) => {
+    const now = findTask(task.id)
+    return !!now && JSON.stringify(now) !== JSON.stringify(task)
+  }
+  const onDelete = (task: DailyTask | CollectionTask) => {
+    const restore = store.deleteTask(task)
+    show(`Deleted “${task.text}”`, () => (cameBack(task) ? false : restore()))
+  }
 
   const dismiss = (task: EverydayTask) => show(`Deleted “${task.text}” for this day`, store.dismissEveryday(task.id, day))
 
@@ -394,7 +414,7 @@ function Main({ uid }: { uid: string }) {
       </section>
       <section aria-label="Tasks">
         {/* A later day with nothing on it isn't finished, just empty. */}
-        {!daily.length && day === today && <p className="finished">All tasks finished</p>}
+        {!daily.length && day === today && !waiting && <p className="finished">All tasks finished</p>}
         <TaskList
           list={`day:${day}`}
           tasks={daily}
@@ -525,6 +545,12 @@ function Main({ uid }: { uid: string }) {
         </div>
       </header>
 
+      {waiting && (
+        <p className="notice" role="status">
+          Can’t reach your tasks yet. They’ll appear here once you’re connected.
+        </p>
+      )}
+
       <DragArea onDropInto={dropInto}>
         {route.page === 'home' && (
           <main key="home">
@@ -649,6 +675,7 @@ function Main({ uid }: { uid: string }) {
               Sign out
             </button>
           </div>
+          <Unsynced />
         </Sheet>
       )}
       {open?.sheet === 'move' && (
@@ -760,7 +787,9 @@ function Main({ uid }: { uid: string }) {
               type="button"
               onClick={() => {
                 const { name, id } = open.collection
-                show(`Deleted “${name}”`, store.deleteCollection(open.collection, tasksIn(id)))
+                const tasks = tasksIn(id)
+                const restore = store.deleteCollection(open.collection, tasks)
+                show(`Deleted “${name}”`, () => restore((taskId) => tasks.some((t) => t.id === taskId && cameBack(t))))
                 close()
                 go('collections')
               }}
@@ -1010,7 +1039,17 @@ const dayLabel = (date: string, today: string) =>
 
 function describeLoss(name: string, count: number) {
   if (!count) return `“${name}” is empty.`
-  return `“${name}” and its ${count === 1 ? 'task' : `${count} tasks`} will be gone for good.`
+  return `“${name}” and its ${count === 1 ? 'task' : `${count} tasks`} will be deleted on all your devices.`
+}
+
+// Signing out keeps unsynced changes on this device (see signOut), so say so.
+function Unsynced() {
+  const online = useOnline()
+  const pending = store.usePending()
+  if (online || !pending) return null
+  return (
+    <p className="sheet-text">Some changes haven’t synced. If you sign out now, they’ll sync the next time you sign in here.</p>
+  )
 }
 
 function SyncStatus() {

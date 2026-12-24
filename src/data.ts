@@ -65,19 +65,28 @@ function read(id: string, { movedText, ...fields }: DocumentData) {
 export function useData(uid: string) {
   const [data, setData] = useState<Partial<Data>>({})
   const [denied, setDenied] = useState(false)
+  // Whether the server has answered. Until then, an empty list may just not have loaded.
+  const [reached, setReached] = useState(false)
   const [unreadable, setUnreadable] = useState<Partial<Record<Kind, number>>>({})
   useEffect(() => {
     setData({})
     setDenied(false)
+    setReached(false)
     watchPending()
     let over = false
     const stops = new Map<Kind, () => void>()
-    const listen = (kind: Kind) =>
+    const listen = (kind: Kind) => {
+      let first = true
       stops.set(
         kind,
         onSnapshot(
           collection(db, 'users', uid, kind),
+          // One list is enough to tell when the server has answered.
+          { includeMetadataChanges: kind === 'collections' },
           (snap) => {
+            if (kind === 'collections' && !snap.metadata.fromCache) setReached(true)
+            if (!first && !snap.docChanges().length) return
+            first = false
             const docs = snap.docs.map((d) => read(d.id, d.data()))
             const good = docs.filter((d) => d !== null)
             // Daily tasks are a flat list. Older ones may still have an indent saved.
@@ -93,6 +102,7 @@ export function useData(uid: string) {
           },
         ),
       )
+    }
     ;(Object.keys(EMPTY) as Kind[]).forEach(listen)
     return () => {
       over = true
@@ -100,7 +110,8 @@ export function useData(uid: string) {
     }
   }, [uid])
   const ready = (Object.keys(EMPTY) as Kind[]).every((kind) => data[kind])
-  return { data: { ...EMPTY, ...data }, ready, denied, unreadable: Object.values(unreadable).reduce((a, b) => a + b, 0) }
+  const waiting = ready && !reached && Object.values(data).every((list) => !list.length)
+  return { data: { ...EMPTY, ...data }, ready, waiting, denied, unreadable: Object.values(unreadable).reduce((a, b) => a + b, 0) }
 }
 
 // ---- Sync status ----
@@ -292,6 +303,7 @@ export function clearDismissals(stale: Dismissal[]) {
   stale.forEach((d) => send(deleteDoc(ref('everydayDismissals', d.id))))
 }
 
+// Undoing skips tasks that have turned up somewhere else in the meantime.
 export function deleteCollection({ id, ...fields }: Collection, tasks: CollectionTask[]) {
   const docs = [
     ...tasks.map(({ id, ...task }) => ({ at: ref('collectionTasks', id), fields: task as object })),
@@ -305,7 +317,8 @@ export function deleteCollection({ id, ...fields }: Collection, tasks: Collectio
     }
   }
   each((batch, { at }) => batch.delete(at))
-  return () => each((batch, { at, fields }) => batch.set(at, locked(fields)))
+  return (elsewhere: (id: string) => boolean) =>
+    each((batch, { at, fields }) => elsewhere(at.id) || batch.set(at, locked(fields)))
 }
 
 // Wipes this device's copy too, unless it holds changes that haven't synced yet.

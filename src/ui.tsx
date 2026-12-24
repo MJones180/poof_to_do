@@ -44,11 +44,13 @@ export function Sheet({
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal()
-    ref.current!.querySelector<HTMLElement>('[data-focus]')?.focus()
+    // Otherwise the popup itself, so no button looks picked before you've chosen one.
+    ;(ref.current!.querySelector<HTMLElement>('[data-focus]') ?? ref.current!).focus()
   }, [])
   return (
     <dialog
       ref={ref}
+      tabIndex={-1}
       className={wide ? 'sheet wide' : 'sheet'}
       aria-label={title}
       onClose={onClose}

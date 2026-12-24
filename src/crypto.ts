@@ -81,7 +81,22 @@ export function saveDraft(place: string, text: string) {
   if (text) localStorage.setItem(DRAFT + place, seal(text))
   else localStorage.removeItem(DRAFT + place)
 }
-export const loadDraft = (place: string) => unseal(localStorage.getItem(DRAFT + place) ?? '') ?? ''
+export function loadDraft(place: string, today: string): string {
+  const read = (key: string) => unseal(localStorage.getItem(key) ?? '') ?? ''
+  const own = read(DRAFT + place)
+  if (own || place !== 'today') return own
+  // One started on a later day's page comes along once that day arrives.
+  for (const key of Object.keys(localStorage).sort()) {
+    const day = key.startsWith(DRAFT) ? key.slice(DRAFT.length) : ''
+    if (!/^\d{4}-\d\d-\d\d$/.test(day) || day > today) continue
+    const text = read(key)
+    localStorage.removeItem(key)
+    if (!text) continue
+    saveDraft('today', text)
+    return text
+  }
+  return ''
+}
 export function forgetDrafts() {
   for (const key of Object.keys(localStorage)) if (key.startsWith(DRAFT)) localStorage.removeItem(key)
 }

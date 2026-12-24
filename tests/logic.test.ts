@@ -45,6 +45,7 @@ it('finds links without the punctuation around them', () => {
   expect(linkParts('see (https://a.com/x?y=1). ok').filter((p) => p.href)).toEqual([
     { text: 'a.com/x?y=1', href: 'https://a.com/x?y=1' },
   ])
+  expect(linkParts('(see https://a.org/Mercury_(planet)).').find((p) => p.href)?.href).toBe('https://a.org/Mercury_(planet)')
   expect(linkParts('www.b.org.').map((p) => p.text)).toEqual(['www.b.org', '.'])
   expect(linkParts('no links, really...').some((p) => p.href)).toBe(false)
 })
