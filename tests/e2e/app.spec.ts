@@ -507,7 +507,9 @@ test('folding hides only what was folded, and search brings it back', async ({ p
   expect(await left(3)).toBeCloseTo(await left(0), 0)
   expect(await left(1)).toBeGreaterThan(await left(0))
   expect(await left(2)).toBeGreaterThan(await left(1))
-  await page.mouse.click(words.x + words.width - 4, words.y + words.height / 2)
+  await texts(page)
+    .first()
+    .click({ position: { x: words.width - 4, y: words.height / 2 } })
   await expect(page.getByLabel('Edit task')).toHaveValue('Trip.')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Hide nested: trip' }).click()
@@ -813,7 +815,7 @@ async function page0(a: Page) {
   await add(a, 'edited', 'moved', 'worded')
 }
 
-test('a daily task can run between two dates', async ({ page }) => {
+test('a daily task can run between two dates', async ({ page, isMobile }) => {
   await signIn(page)
   await jump(page, new Date(2026, 11, 23, 9)) // a Wednesday
   await addEveryday(page, 'antibiotics', 'water')
@@ -825,18 +827,49 @@ test('a daily task can run between two dates', async ({ page }) => {
   await expect(long.locator('option')).toHaveText(['Always', 'Between dates'])
   await long.selectOption('Between dates')
   await expect(when).toHaveText('Every day, Dec 23 to Dec 29')
-  const pick = async (which: 'First' | 'Last', name: string) => {
-    await page.getByRole('button', { name: `${which} day: Antibiotics.` }).click()
-    await page.getByRole('button', { name, exact: true }).click()
-  }
-  await pick('Last', 'Friday, December 25')
-  await pick('First', 'Monday, December 28') // later than the end, so the end follows
-  await expect(when).toHaveText('Dec 28 only')
-  await page.getByRole('button', { name: 'Last day: Antibiotics.' }).click()
-  await expect(page.getByRole('button', { name: 'Sunday, December 27', exact: true })).toBeDisabled()
+  // The calendar opens by itself, and stays open while two dates are picked.
+  const dates = page.getByRole('button', { name: 'Dates: Antibiotics.' })
+  const pick = (name: string) => page.locator('.calendar').getByRole('button', { name, exact: true }).click()
+  const marked = page.locator('.calendar .within')
+  await expect(marked).toHaveCount(7)
+  await pick('Friday, December 25')
+  await expect(page.getByText('Now pick the last day')).toBeVisible()
+  await expect(when).toHaveText('Every day, Dec 23 to Dec 29') // nothing saved halfway
+  await pick('Friday, December 25') // the same day twice is just that day
+  await expect(when).toHaveText('Dec 25 only')
+  await pick('Wednesday, December 30')
+  await expect(marked).toHaveCount(0)
+  await pick('Monday, December 28') // earlier than the first, so they swap
+  await expect(when).toHaveText('Every day, Dec 28 to Dec 30')
+  await expect(marked).toHaveText(['28', '29', '30'])
+  await expect(dates).toHaveText('Dec 28, 2026 to Dec 30, 2026')
+  // Closing halfway through keeps the dates it had.
+  await pick('Thursday, December 24')
+  await dates.click()
+  await expect(page.locator('.calendar')).toHaveCount(0)
+  await expect(when).toHaveText('Every day, Dec 28 to Dec 30')
+  await dates.click()
+  await expect(marked).toHaveCount(3)
+  // A longer one, over the end of the month, just for the pictures.
+  await pick('Thursday, December 24')
+  await page.getByRole('button', { name: 'Next month' }).click()
+  await pick('Tuesday, January 12')
+  await expect(when).toHaveText('Every day, Dec 24, 2026 to Jan 12, 2027')
+  await expect(marked).toHaveCount(12)
+  const shot = (n: number) => page.screenshot({ path: `test-results/shots/${test.info().project.name}-range${n}.png` })
+  await page.locator('.calendar').scrollIntoViewIfNeeded()
   await page.waitForTimeout(300)
-  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-range.png` })
-  await page.getByRole('button', { name: 'Wednesday, December 30', exact: true }).click()
+  await shot(1)
+  await page.getByRole('button', { name: 'Previous month' }).click()
+  await page.waitForTimeout(300)
+  await shot(2)
+  await pick('Monday, December 28')
+  if (!isMobile) {
+    // The days up to the mouse light up before the second click.
+    await page.locator('.calendar').getByRole('button', { name: 'Wednesday, December 30' }).hover()
+    await expect(marked).toHaveCount(3)
+  }
+  await pick('Wednesday, December 30')
   await expect(when).toHaveText('Every day, Dec 28 to Dec 30')
   await closeSheet(page)
   const list = everyday(page).locator('.text')

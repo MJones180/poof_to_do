@@ -80,6 +80,7 @@ test('removing a category keeps its tasks, and undo puts them back', async ({ pa
 })
 
 test('dragging a daily task into another category', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 393 : 1280, height: 1300 }) // everything in view
   await signIn(page)
   await editEveryday(page)
   await type(page, 'New category', 'morning', 'evening')
@@ -93,7 +94,9 @@ test('dragging a daily task into another category', async ({ page, isMobile }) =
     const from = page.getByRole('button', { name: `Reorder ${task}` })
     await from.scrollIntoViewIfNeeded()
     const a = (await from.boundingBox())!
-    const b = (await page.getByRole('button', { name: `Reorder ${onto}` }).boundingBox())!
+    const target =
+      onto === 'none' ? page.getByText('Drag here for no category') : page.getByRole('button', { name: `Reorder ${onto}` })
+    const b = (await target.boundingBox())!
     await page.mouse.move(a.x + 15, a.y + 20)
     await page.mouse.down()
     await page.mouse.move(a.x + 15, a.y + 30, { steps: 3 })
@@ -110,8 +113,44 @@ test('dragging a daily task into another category', async ({ page, isMobile }) =
     await page.keyboard.press('ControlOrMeta+z')
     await expect(words(page, 'Morning')).toHaveText(['Water.', 'Walk.'])
   }
+  // And back out to no category, first into the empty spot, then beside another task.
+  await move('Floss.', 'none')
+  await expect(words(page, 'No category')).toHaveText(['Floss.'])
+  await expect(page.getByText('Drag here for no category')).toHaveCount(0)
+  await move('Walk.', 'Floss.')
+  await expect(words(page, 'No category')).toHaveText(['Walk.', 'Floss.'])
+  await synced(page)
+  const out = (await server('everydayTasks')).filter((t) => t.text !== 'Water.')
+  expect(out.map((t) => t.categoryId)).toEqual([undefined, undefined])
   await move('Evening', 'Morning')
   await expect(popup(page).locator('.category-head .text')).toHaveText(['Evening', 'Morning'])
+})
+
+test('in a long popup, dragging to the edge scrolls to the spot for no category', async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: isMobile ? 393 : 1280, height: 560 })
+  await signIn(page)
+  await editEveryday(page)
+  await type(page, 'New category', 'morning')
+  await page.getByLabel('Category for new tasks').selectOption('Morning')
+  await type(page, 'Add a daily task', 'one', 'two', 'three', 'four', 'five', 'six')
+  await page.waitForTimeout(400)
+  const from = page.getByRole('button', { name: 'Reorder Six.' })
+  await from.scrollIntoViewIfNeeded()
+  const spot = page.getByText('Drag here for no category')
+  await expect(spot).not.toBeInViewport()
+  const a = (await from.boundingBox())!
+  const box = (await popup(page).boundingBox())!
+  await page.mouse.move(a.x + 15, a.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(a.x + 15, a.y + 10, { steps: 3 })
+  await page.mouse.move(a.x + 15, box.y + 30, { steps: 10 })
+  await expect(spot).toBeInViewport({ ratio: 1 })
+  await page.waitForTimeout(600)
+  const b = (await spot.boundingBox())!
+  await page.mouse.move(b.x + 40, b.y + 25, { steps: 5 })
+  await page.waitForTimeout(150)
+  await page.mouse.up()
+  await expect(words(page, 'No category')).toHaveText(['Six.'])
 })
 
 test('categories show in the backup and in search', async ({ page, isMobile }) => {

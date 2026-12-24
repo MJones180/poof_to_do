@@ -140,10 +140,11 @@ main, .page { animation: arrive .4s var(--ease); }
 .repeating .link { padding-inline: 10px; }
 .repeating .remove { margin-right: 14px; }
 .schedule { grid-area: 3 / 2 / auto / span 2; display: grid; gap: 14px; padding: 4px 18px 18px 0; }
-.range, .dates { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.range { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .date { height: 38px; padding: 0 16px; border: 0; border-radius: 19px; background: var(--surface); color: var(--link); font: 700 15px/1 var(--heading); }
 .date[aria-expanded=true] { background: var(--accent); color: var(--on-accent); }
-.schedule .calendar { max-width: 360px; margin-top: 0; }
+.schedule .calendar { max-width: 360px; margin-top: 4px; }
+.hint { font-size: 16px; color: var(--link); }
 .sheet select { max-width: 100%; text-overflow: ellipsis; height: 38px; padding: 0 34px 0 16px; border: 0; border-radius: 19px; appearance: none; background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231D4E89' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat; color: var(--link); font: 700 15px/1 var(--heading); cursor: pointer; }
 .weekdays { display: flex; gap: 6px; }
 .weekdays button { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--field); color: var(--link); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s, box-shadow .2s; }
@@ -151,8 +152,10 @@ main, .page { animation: arrive .4s var(--ease); }
 
 /* Categories of daily tasks */
 .group + .group { margin-top: 6px; }
-.group h3 { display: flex; align-items: baseline; gap: 10px; margin: 12px 0 0; font-size: 16px; color: var(--link); }
-.group h3 small { font: 400 15px/1.4 var(--body); }
+/* Small capitals and a line, so they read as a level below "Daily". */
+.group h3 { display: flex; align-items: center; gap: 12px; margin: 14px 8px 0 20px; font: 500 13px/1.4 var(--body); letter-spacing: .09em; text-transform: uppercase; color: var(--link); }
+.group h3::after { content: ""; flex: 1; min-width: 20px; height: 1px; background: currentColor; opacity: .2; }
+.group h3 small { order: 1; font: 400 15px/1.4 var(--body); letter-spacing: 0; text-transform: none; }
 .everyday .group h3 + .tasks { margin-top: 2px; }
 .category { border-radius: 24px; }
 .categories { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -164,6 +167,7 @@ main, .page { animation: arrive .4s var(--ease); }
 .category-head .text { font: 700 17px/1.4 var(--heading); color: var(--link); }
 .category-head .link { flex: none; margin-right: -4px; padding-inline: 10px; }
 .empty { padding: 0 0 12px 30px; font-size: 16px; color: var(--link); }
+.uncategorized { display: grid; place-items: center; min-height: 52px; padding: 8px 20px; border-radius: 24px; background: var(--tint); font-size: 16px; color: var(--link); }
 .add-to { display: flex; align-items: center; gap: 10px; margin: 12px 0 0 22px; font-size: 16px; }
 .new-category { margin-top: 20px; }
 
@@ -357,6 +361,18 @@ h3 + .choices { margin-top: 12px; }
 .calendar-grid button:disabled { opacity: .35; }
 .calendar-grid .is-today { font-weight: 500; color: var(--accent); }
 .calendar-grid button[aria-pressed=true] { background: var(--accent); color: var(--on-accent); }
+
+/* A range of days: a band between two circles */
+.ranged .calendar-grid { column-gap: 0; row-gap: 4px; isolation: isolate; }
+.ranged .calendar-grid button { position: relative; max-width: none; }
+.ranged .within::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--range); }
+.ranged .first::before { left: 50%; }
+.ranged .last::before { right: 50%; }
+.ranged .opens::before { border-radius: 999px 0 0 999px; }
+.ranged .closes::before { border-radius: 0 999px 999px 0; }
+.ranged .opens.closes::before { border-radius: 999px; }
+.ranged .first.closes::before, .ranged .last.opens::before { content: none; }
+.ranged .within:not([aria-pressed=true]):not(:disabled):hover { background: var(--range); }
 
 /* "Move to another day?" under the add box */
 .suggest { margin-top: 12px; padding: 16px 20px; border-radius: 24px; background: var(--tint); animation: arrive .3s var(--ease); }

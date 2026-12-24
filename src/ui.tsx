@@ -74,20 +74,30 @@ export function Sheet({
   )
 }
 
-export function Calendar(props: { today: string; min?: string; selected?: string; onPick: (day: string) => void }) {
-  const { today, min = today, selected, onPick } = props
-  const [month, setMonth] = useState(() => (selected ?? today).slice(0, 7))
+// Shows one selected day, or a range: its first and last day, and everything between.
+export function Calendar(props: {
+  today: string
+  selected?: string
+  range?: [first: string, last: string]
+  onPick: (day: string) => void
+  onPoint?: (day: string) => void
+}) {
+  const { today, selected, range, onPick } = props
+  const [month, setMonth] = useState(() => {
+    const from = range?.[0] ?? selected ?? today
+    return (from < today ? today : from).slice(0, 7)
+  })
   const first = parseKey(`${month}-01`)
   const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate()
   const shift = (n: number) => setMonth(dateKey(new Date(first.getFullYear(), first.getMonth() + n, 1)).slice(0, 7))
   return (
-    <div className="calendar">
+    <div className={range ? 'calendar ranged' : 'calendar'}>
       <div className="calendar-head">
         <button
           className="round"
           type="button"
           aria-label="Previous month"
-          disabled={month <= min.slice(0, 7)}
+          disabled={month <= today.slice(0, 7)}
           onClick={() => shift(-1)}
         >
           <Icon name="left" />
@@ -105,15 +115,27 @@ export function Calendar(props: { today: string; min?: string; selected?: string
         ))}
         {Array.from({ length: days }, (_, i) => {
           const day = addDays(`${month}-01`, i)
+          const weekday = parseKey(day).getDay()
+          const [start, end] = range ?? []
+          const look = [
+            day === today && 'is-today',
+            start && end && start !== end && day >= start && day <= end && 'within',
+            day === start && 'first',
+            day === end && 'last',
+            // The highlight is rounded off where a week or the month breaks it.
+            (weekday === 1 || i === 0) && 'opens',
+            (weekday === 0 || i === days - 1) && 'closes',
+          ]
           return (
             <button
               key={day}
               type="button"
               style={i === 0 ? { gridColumnStart: ((first.getDay() + 6) % 7) + 1 } : undefined}
-              className={day === today ? 'is-today' : undefined}
-              aria-pressed={day === selected}
+              className={look.filter(Boolean).join(' ') || undefined}
+              aria-pressed={range ? day === start || day === end : day === selected}
               aria-label={parseKey(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
-              disabled={day < min}
+              disabled={day < today}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && props.onPoint?.(day)}
               onClick={() => onPick(day)}
             >
               {i + 1}

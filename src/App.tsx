@@ -805,7 +805,12 @@ function Main({ uid }: { uid: string }) {
         <Sheet title="Daily" onClose={close} wide>
           <p className="sheet-text">These come back on their own. Tap the schedule under a task to change when.</p>
           <DragArea onDropInto={recategorize}>
-            {groups[0]!.tasks.length > 0 && <DailyGroup id="">{dailyRows(groups[0]!)}</DailyGroup>}
+            {/* Stays when empty, so a task can be dragged back out of its category. */}
+            {(groups[0]!.tasks.length > 0 || categories.length > 0) && (
+              <DailyGroup id="">
+                {groups[0]!.tasks.length ? dailyRows(groups[0]!) : <p className="uncategorized">Drag here for no category</p>}
+              </DailyGroup>
+            )}
             <Sortable
               list="cards"
               items={categories}
@@ -1087,27 +1092,22 @@ function Schedule(props: {
 }) {
   const { task, today, categories, onChange } = props
   const [open, setOpen] = useState(false)
-  const [picking, setPicking] = useState<'start' | 'end' | null>(null)
+  const [calendar, setCalendar] = useState(false)
+  // The first of the two dates, until the second is picked. Nothing is saved before then.
+  const [first, setFirst] = useState<string | null>(null)
+  const [pointed, setPointed] = useState<string | null>(null)
   const { text, start, end } = task
   const days = daysOf(task)
+  // Either date can come first.
+  const pair = (a: string, b: string): [string, string] => (a < b ? [a, b] : [b, a])
 
   function pick(date: string) {
-    // The range can't end before it starts.
-    if (picking === 'start') onChange({ start: date, ...(end && end < date ? { end: date } : {}) })
-    else onChange({ end: date })
-    setPicking(null)
+    setPointed(null)
+    if (!first) return setFirst(date)
+    const [from, to] = pair(first, date)
+    setFirst(null)
+    onChange({ start: from, end: to })
   }
-  const dateButton = (which: 'start' | 'end', date: string) => (
-    <button
-      type="button"
-      className="date"
-      aria-label={`${which === 'start' ? 'First' : 'Last'} day: ${text}`}
-      aria-expanded={picking === which}
-      onClick={() => setPicking(picking === which ? null : which)}
-    >
-      {shortDate(date)}
-    </button>
-  )
 
   return (
     <>
@@ -1146,7 +1146,8 @@ function Schedule(props: {
               aria-label={`How long: ${text}`}
               value={start && end ? 'range' : 'always'}
               onChange={(e) => {
-                setPicking(null)
+                setFirst(null)
+                setCalendar(e.target.value === 'range')
                 onChange(
                   e.target.value === 'range' ? { start: today, end: addDays(today, 6) } : { start: undefined, end: undefined },
                 )
@@ -1156,9 +1157,18 @@ function Schedule(props: {
               <option value="range">Between dates</option>
             </select>
             {start && end && (
-              <span className="dates">
-                {dateButton('start', start)} to {dateButton('end', end)}
-              </span>
+              <button
+                type="button"
+                className="date"
+                aria-label={`Dates: ${text}`}
+                aria-expanded={calendar}
+                onClick={() => {
+                  setFirst(null)
+                  setCalendar(!calendar)
+                }}
+              >
+                {first ? `${shortDate(first)} to …` : `${shortDate(start)} to ${shortDate(end)}`}
+              </button>
             )}
           </div>
           {categories.length > 0 && (
@@ -1171,14 +1181,18 @@ function Schedule(props: {
               />
             </div>
           )}
-          {picking && start && end && (
-            <Calendar
-              key={picking}
-              today={today}
-              min={picking === 'end' && start > today ? start : today}
-              selected={picking === 'start' ? start : end}
-              onPick={pick}
-            />
+          {calendar && start && end && (
+            <div>
+              <p className="hint" role="status">
+                {first ? 'Now pick the last day' : 'Pick the first day, then the last'}
+              </p>
+              <Calendar
+                today={today}
+                range={first ? pair(first, pointed ?? first) : [start, end]}
+                onPick={pick}
+                onPoint={first ? setPointed : undefined}
+              />
+            </div>
           )}
         </div>
       )}
