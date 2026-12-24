@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { dateKey } from './logic'
 
 // Local date, refreshed at midnight and whenever the app comes back into view.
@@ -85,10 +86,20 @@ export function useShortcuts(actions: Record<string, () => void>) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const search = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'
+      const field = (e.target as Element).closest?.<HTMLInputElement>('input, textarea')
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        // While there's text in a box, this undoes the typing instead.
+        if (field && (field.value || field.tagName === 'TEXTAREA')) return
+        const dialog = document.querySelector('dialog[open]')
+        if (dialog && !dialog.querySelector('.toast-area')) return
+        e.preventDefault()
+        if (!e.repeat) latest.current.undo?.()
+        return
+      }
       if (document.querySelector('dialog[open]')) return
       if (!search) {
         if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return
-        if ((e.target as Element).closest?.('input, textarea, .grip')) return
+        if (field || (e.target as Element).closest?.('.grip')) return
       }
       const action = latest.current[search ? '/' : e.key.length === 1 ? e.key.toLowerCase() : e.key]
       if (!action) return
@@ -98,6 +109,42 @@ export function useShortcuts(actions: Record<string, () => void>) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+}
+
+// Keys for the task you're on (outlined, not being edited).
+export function rowKeys(actions: {
+  indent?: number
+  onDelete?: () => void
+  onShift?: (by: 1 | -1) => void
+  onStep?: (by: 1 | -1) => void
+  onMove?: () => void
+}) {
+  return (e: ReactKeyboardEvent<HTMLElement>) => {
+    const text = e.target as HTMLElement
+    if (!text.matches('.text')) return
+    const run = (action: () => void) => {
+      e.preventDefault()
+      action()
+    }
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
+    if (step && e.altKey) return actions.onStep && run(() => actions.onStep!(step))
+    // By key position: Option turns the letter itself into µ.
+    if (e.altKey && e.code === 'KeyM' && actions.onMove) return run(actions.onMove)
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+    if ((e.key === 'Delete' || e.key === 'Backspace') && actions.onDelete) {
+      // Holding the key down must not clear the whole list.
+      if (e.repeat) return e.preventDefault()
+      return run(() => {
+        const stops = [...document.querySelectorAll<HTMLElement>('main .slide .text, main .add input')]
+        stops[stops.indexOf(text) + 1]?.focus()
+        actions.onDelete!()
+      })
+    }
+    // With nothing left to outdent, Shift+Tab goes back to its usual job.
+    if (e.key === 'Tab' && actions.onShift && !(e.shiftKey && !actions.indent))
+      return run(() => actions.onShift!(e.shiftKey ? -1 : 1))
+    if (e.key === 'Escape' && !text.closest('dialog')) text.blur()
+  }
 }
 
 // Up and Down step through the tasks on screen, in the order they appear, along with the

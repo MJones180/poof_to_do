@@ -1,13 +1,13 @@
 /* Every color, font and shape in Poof. Values come from mjones.page's style.css. */
 @font-face {
   font-family: Quicksand;
-  src: url(./fonts/quicksand.woff2) format("woff2");
+  src: url(./fonts/quicksand.woff2) format('woff2');
   font-weight: 500 700;
   font-display: swap;
 }
 @font-face {
   font-family: Roboto;
-  src: url(./fonts/roboto.woff2) format("woff2");
+  src: url(./fonts/roboto.woff2) format('woff2');
   font-weight: 400 500;
   font-display: swap;
 }
@@ -15,12 +15,12 @@
 :root {
   color-scheme: light;
   /* The site's palette */
-  --primary-1: #00B7FF;
-  --primary-2: #43AA8B;
-  --dark-1: #1D4E89;
-  --dark-2: #00364D;
-  --light-1: #F3FBFF;
-  --light-2: #FFFFFF;
+  --primary-1: #00b7ff;
+  --primary-2: #43aa8b;
+  --dark-1: #1d4e89;
+  --dark-2: #00364d;
+  --light-1: #f3fbff;
+  --light-2: #ffffff;
 
   /* What each color is for */
   --bg: var(--light-1);
@@ -28,11 +28,12 @@
   --field: var(--light-1);
   --text: var(--dark-2);
   --link: var(--dark-1);
-  --accent: #2079C7;
+  --accent: #2079c7;
   --on-accent: var(--light-2);
   --hover: var(--dark-1);
   --on-hover: var(--light-2);
   --tint: color-mix(in srgb, var(--accent) 13%, var(--light-2));
+  --point: color-mix(in srgb, var(--accent) 8%, transparent);
   --scrim: var(--dark-2);
 
   --heading: Quicksand, system-ui, sans-serif;
@@ -42,5 +43,5 @@
   --pill: 999px;
   --pad: clamp(24px, 4vw, 44px);
   --gap: clamp(36px, 6vw, 72px);
-  --ease: cubic-bezier(.2, .9, .3, 1);
+  --ease: cubic-bezier(0.2, 0.9, 0.3, 1);
 }

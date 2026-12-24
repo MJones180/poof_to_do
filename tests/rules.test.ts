@@ -9,7 +9,7 @@ const owner = /owner\(\) \{ return '([^']+)'/.exec(rules)![1]!
 let env: RulesTestEnvironment
 
 beforeAll(async () => {
-  env = await initializeTestEnvironment({ projectId: 'demo-rules', firestore: { rules, host: '127.0.0.1', port: 8080 } })
+  env = await initializeTestEnvironment({ projectId: 'demo-rules', firestore: { rules, host: '127.0.0.1', port: 8180 } })
 })
 afterAll(() => env.cleanup())
 

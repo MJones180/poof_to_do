@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  describeRepeat,
+  occursOn,
+  stepOrder,
+  suggestDay,
+  type EverydayTask,
   hiddenIn,
   linkParts,
   parseList,
-  withPeriod,
+  tidy,
   withNested,
   toggleDay,
   weekOf,
@@ -20,7 +25,7 @@ import {
 const task = (id: string, date: string, order = 1) => ({ id, text: id, date, order })
 
 it('adds a period only when there isn’t one', () => {
-  expect(['a', 'a.', ' a ', 'a. ', 'a...', 'a…'].map(withPeriod)).toEqual(['a.', 'a.', 'a.', 'a.', 'a...', 'a…'])
+  expect(['a', 'a.', ' a ', 'a. ', 'a...', 'a…'].map(tidy)).toEqual(['A.', 'A.', 'A.', 'A.', 'A...', 'A…'])
 })
 
 it('reads pasted lists however they were indented', () => {
@@ -92,9 +97,9 @@ describe('everyday tasks', () => {
     expect(weekOf('2026-12-21').map((d) => everydayFor(gym, [], d).length)).toEqual([1, 0, 1, 0, 0, 0, 0])
   })
   it('toggles weekdays but always keeps one', () => {
-    expect(toggleDay({ id: 'a', text: 'a', order: 1 }, 0)).toEqual([1, 2, 3, 4, 5, 6])
-    expect(toggleDay({ id: 'a', text: 'a', order: 1, days: [2] }, 2)).toEqual([2])
-    expect(toggleDay({ id: 'a', text: 'a', order: 1, days: [2] }, 0)).toEqual([0, 2])
+    expect(toggleDay({ id: 'a', text: 'a', order: 1 } as EverydayTask, 0)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(toggleDay({ id: 'a', text: 'a', order: 1, days: [2] } as EverydayTask, 2)).toEqual([2])
+    expect(toggleDay({ id: 'a', text: 'a', order: 1, days: [2] } as EverydayTask, 0)).toEqual([0, 2])
   })
   it('builds Monday-to-Sunday weeks', () => {
     const week = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
@@ -157,4 +162,97 @@ describe('ordering', () => {
     expect(nextOrder([{ id: 'a', order: 5000 }])).toBe(5001)
     vi.useRealTimers()
   })
+})
+
+describe('repeating', () => {
+  const days = (repeat: Parameters<typeof occursOn>[0], from: string, n: number) =>
+    Array.from({ length: n }, (_, i) => addDays(from, i)).filter((d) => occursOn(repeat, d))
+
+  it('every other week, across a new year and daylight saving', () => {
+    expect(days({ every: 'other-week', days: [1], from: '2026-12-21' }, '2026-12-14', 40)).toEqual([
+      '2026-12-21',
+      '2027-01-04',
+      '2027-01-18',
+    ])
+    const spring = days({ every: 'other-week', days: [0], from: '2027-03-01' }, '2027-03-01', 60)
+    expect(spring).toEqual(['2027-03-07', '2027-03-21', '2027-04-04', '2027-04-18'])
+  })
+  it('every month, on the last day when the month is short', () => {
+    expect(days({ every: 'month', monthDay: 31 }, '2027-01-01', 125)).toEqual([
+      '2027-01-31',
+      '2027-02-28',
+      '2027-03-31',
+      '2027-04-30',
+    ])
+    expect(days({ every: 'month', monthDay: 1, days: [2] }, '2027-01-01', 60)).toEqual(['2027-01-01', '2027-02-01', '2027-03-01'])
+  })
+  it('tasks from before schedules existed still show every week', () => {
+    expect(days({}, '2026-12-21', 7)).toHaveLength(7)
+    expect(days({ days: [3] }, '2026-12-21', 14)).toEqual(['2026-12-23', '2026-12-30'])
+  })
+  it('describes a schedule', () => {
+    expect(
+      [{}, { days: [5, 1] }, { every: 'other-week' as const, days: [1] }, { every: 'month' as const, monthDay: 22 }].map(
+        describeRepeat,
+      ),
+    ).toEqual(['', 'Mon, Fri', 'every other week: Mon', 'monthly on the 22nd'])
+  })
+})
+
+it.each([
+  // Wednesday, December 23, 2026
+  ['call dentist friday.', '2026-12-25'],
+  ['Call on Wednesday', '2026-12-23'],
+  ['next friday lunch', '2027-01-01'],
+  ['call mon', '2026-12-28'],
+  ['pack by sat', '2026-12-26'],
+  ['she sat in the sun', null],
+  ['every friday', null],
+  ['last friday notes', null],
+  ['fridays are fun', null],
+  ['tomorrow call mom', '2026-12-24'],
+  ['rent jan 1st', '2027-01-01'],
+  ['taxes April 15', '2027-04-15'],
+  ['party 5 may', '2027-05-05'],
+  ['due 1/15', '2027-01-15'],
+  ['add 1/2 cup flour', null],
+  ['pay on the 1st', '2027-01-01'],
+  ['read the 5th chapter', null],
+  ['check in 3 days', '2026-12-26'],
+  ['check in two weeks', '2027-01-06'],
+  ['next week plan', '2026-12-28'],
+  ['next month budget', '2027-01-01'],
+  ['clean this weekend', '2026-12-26'],
+  ['feb 30 party', null],
+  ['may be late', null],
+  ['read https://a.com/friday', null],
+  ['do it today', '2026-12-23'],
+  ['milk', null],
+])('suggests a day for "%s"', (text, day) => {
+  expect(suggestDay(text, '2026-12-23')).toBe(day)
+})
+
+it('steps a task past its neighbors and what is nested under them', () => {
+  const list = [
+    { id: 'a', order: 1 },
+    { id: 'b', order: 2, indent: 1 },
+    { id: 'c', order: 3 },
+    { id: 'd', order: 4 },
+  ]
+  const after = (from: number, by: 1 | -1) => {
+    const o = new Map(stepOrder(list, from, by).map((c) => [c.id, c.order]))
+    return list
+      .map((t) => ({ ...t, order: o.get(t.id) ?? t.order }))
+      .sort((x, y) => x.order - y.order)
+      .map((t) => t.id)
+      .join('')
+  }
+  expect([after(2, -1), after(0, 1), after(3, 1), after(0, -1), after(1, 1), after(2, 1)]).toEqual([
+    'cabd',
+    'cabd',
+    'abcd',
+    'abcd',
+    'acbd',
+    'abdc',
+  ])
 })

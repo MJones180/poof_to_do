@@ -5,8 +5,14 @@
 // that lands here later, from anywhere, is never hidden by surprise.
 export type Ordered = { id: string; order: number; indent?: number; folded?: string[] }
 export type DailyTask = Ordered & { text: string; date: string }
-// days: weekdays it appears on, 0 = Sunday. Missing means all seven.
-export type EverydayTask = Ordered & { text: string; days?: number[] }
+// When a repeating task shows up. Missing fields mean every week, on all seven days.
+export type Repeat = {
+  every?: 'week' | 'other-week' | 'month'
+  days?: number[] // weekdays, 0 = Sunday
+  from?: string // the Monday of a week it's on, for every other week
+  monthDay?: number // 1 to 31; shorter months use their last day
+}
+export type EverydayTask = Ordered & Repeat & { text: string }
 export type Dismissal = { id: string; everydayTaskId: string; date: string }
 export type Collection = Ordered & { name: string }
 export type CollectionTask = Ordered & { text: string; collectionId: string }
@@ -45,10 +51,14 @@ export function longDate(key: string, today: string): string {
   })
 }
 
-// Every task ends with one period.
-export function withPeriod(text: string): string {
+// Every task starts with a capital and ends with one period.
+export function tidy(text: string): string {
   const trimmed = text.trim()
-  return /[.…]$/.test(trimmed) ? trimmed : `${trimmed}.`
+  // Left alone: web addresses, and names that are cased on purpose, like iPhone.
+  const capital = /^(https?:|www\.)/i.test(trimmed)
+    ? trimmed
+    : trimmed.replace(/^([^\p{L}\p{N}]*)(\p{Ll})(?!\p{Lu})/u, (_, before: string, first: string) => before + first.toUpperCase())
+  return /[.…]$/.test(capital) ? capital : `${capital}.`
 }
 
 export function byOrder(a: Ordered, b: Ordered): number {
@@ -62,8 +72,40 @@ export function dailyFor(tasks: DailyTask[], day: string, today: string): DailyT
 
 export function everydayFor(tasks: EverydayTask[], dismissals: Dismissal[], day: string): EverydayTask[] {
   const gone = new Set(dismissals.filter((d) => d.date === day).map((d) => d.everydayTaskId))
-  const weekday = parseKey(day).getDay()
-  return tasks.filter((t) => !gone.has(t.id) && daysOf(t).includes(weekday)).sort(byOrder)
+  return tasks.filter((t) => !gone.has(t.id) && occursOn(t, day)).sort(byOrder)
+}
+
+export function occursOn(task: Repeat, day: string): boolean {
+  const date = parseKey(day)
+  if (task.every === 'month') {
+    const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
+    return date.getDate() === Math.min(task.monthDay ?? 1, last)
+  }
+  if (!daysOf(task).includes(date.getDay())) return false
+  return task.every !== 'other-week' || !task.from || weeksApart(task.from, day) % 2 === 0
+}
+
+export function weeksApart(a: string, b: string): number {
+  return Math.round((parseKey(weekOf(b)[0]!).getTime() - parseKey(weekOf(a)[0]!).getTime()) / (7 * 864e5))
+}
+
+export function nth(n: number): string {
+  const end = n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
+  return `${n}${end}`
+}
+
+// Words for a schedule, or nothing if it's simply every day.
+export function describeRepeat(task: Repeat): string {
+  if (task.every === 'month') return `monthly on the ${nth(task.monthDay ?? 1)}`
+  const days = daysOf(task)
+  const names =
+    days.length < 7
+      ? WEEK.filter((d) => days.includes(d))
+          .map((d) => WEEKDAYS[d]!.slice(0, 3))
+          .join(', ')
+      : ''
+  if (task.every === 'other-week') return `every other week${names && `: ${names}`}`
+  return names
 }
 
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -71,12 +113,12 @@ export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday',
 // Monday to Sunday, as weekday numbers.
 export const WEEK = [1, 2, 3, 4, 5, 6, 0]
 
-export function daysOf(task: EverydayTask): number[] {
+export function daysOf(task: Repeat): number[] {
   return task.days ?? WEEK
 }
 
 // Turns one weekday on or off. The last one stays on, or the task would never appear.
-export function toggleDay(task: EverydayTask, weekday: number): number[] {
+export function toggleDay(task: Repeat, weekday: number): number[] {
   const days = daysOf(task)
   const next = days.includes(weekday) ? days.filter((d) => d !== weekday) : [...days, weekday]
   return next.length ? next.sort() : days
@@ -149,6 +191,78 @@ export function reorder(list: Ordered[], from: number, to: number): Ordered[] {
   return next.map((t, i) => ({ id: t.id, order: last - (next.length - 1 - i) * 1000 }))
 }
 
+// One keyboard step: past the neighboring task and everything nested under it.
+export function stepOrder(list: Ordered[], from: number, by: 1 | -1): Ordered[] {
+  const level = list[from]?.indent ?? 0
+  if (by > 0) {
+    const next = from + withNested(list, from).length
+    if (!list[next]) return []
+    // Leaving a parent: land just inside whatever comes after it.
+    return reorder(list, from, (list[next]!.indent ?? 0) < level ? next : next + withNested(list, next).length - 1)
+  }
+  let to = from - 1
+  while (to > 0 && (list[to]!.indent ?? 0) > level) to--
+  return to < 0 ? [] : reorder(list, from, to)
+}
+
+// ---- Days mentioned in a task ----
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const MONTH =
+  '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)'
+const NUMBERS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6 }
+
+// The day a task's words point to, or null. Only ever used as a suggestion.
+export function suggestDay(text: string, today: string): string | null {
+  const words = linkParts(text)
+    .filter((p) => !p.href)
+    .map((p) => p.text)
+    .join(' ')
+    .toLowerCase()
+  const now = parseKey(today)
+  // The next time a date comes around. Dates that don't exist, like February 30, never do.
+  const upcoming = (fits: (d: Date) => boolean, limit = 366) => {
+    for (let i = 0; i <= limit; i++) {
+      const key = addDays(today, i)
+      if (fits(parseKey(key))) return key
+    }
+    return null
+  }
+  const onDate = (month: number, date: number) => upcoming((d) => d.getMonth() === month && d.getDate() === date)
+  let m: RegExpExecArray | null
+
+  if ((m = new RegExp(`\\b${MONTH}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b(?!:)`).exec(words)))
+    return onDate(MONTHS.indexOf(m[1]!.slice(0, 3)), Number(m[2]))
+  if ((m = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH}\\b`).exec(words)))
+    return onDate(MONTHS.indexOf(m[2]!.slice(0, 3)), Number(m[1]))
+  // Without a word like "on", 1/2 is more likely a half.
+  if ((m = /\b(?:on|by|due|before|until)\s+(\d{1,2})\/(\d{1,2})\b/.exec(words))) return onDate(Number(m[1]) - 1, Number(m[2]))
+  if ((m = /\b(?:on|by|due|before|until)\s+the\s+(\d{1,2})(?:st|nd|rd|th)\b/.exec(words))) {
+    const date = Number(m[1])
+    return upcoming((d) => d.getDate() === date, 62)
+  }
+  if ((m = /\bin\s+(\d{1,3}|an?|one|two|three|four|five|six)\s+(day|week)s?\b/.exec(words)))
+    return addDays(today, (NUMBERS[m[1]!] ?? Number(m[1])) * (m[2] === 'week' ? 7 : 1))
+  if (/\btomorrow\b/.test(words)) return addDays(today, 1)
+
+  // "sat", "sun" and "wed" are words too, so the short forms of those need a word like "on".
+  const weekday =
+    /\b(?:(next|this|on|by|due|before|until|every|each|last)\s+)?(?:(sun|mon|tues|wednes|thurs|fri|satur)day|(mon|tues?|thu(?:rs?)?|fri)|(?<=(?:next|this|on|by|due|before|until)\s+)(sat|sun|wed))\b/.exec(
+      words,
+    )
+  if (weekday && !/every|each|last/.test(weekday[1] ?? '')) {
+    const name = (weekday[2] ?? weekday[3] ?? weekday[4])!.slice(0, 3)
+    const index = WEEKDAYS.findIndex((d) => d.toLowerCase().startsWith(name))
+    if (weekday[1] === 'next') return weekOf(addDays(today, 7))[WEEK.indexOf(index)]!
+    return upcoming((d) => d.getDay() === index, 6)
+  }
+  if (/\bnext week\b/.test(words)) return weekOf(addDays(today, 7))[0]!
+  if (/\bnext month\b/.test(words)) return dateKey(new Date(now.getFullYear(), now.getMonth() + 1, 1, 12))
+  if (/\bthis weekend\b/.test(words)) return now.getDay() === 0 ? today : upcoming((d) => d.getDay() === 6, 6)
+  if (/\btoday\b/.test(words)) return today
+  return null
+}
+
 // ---- Pasted lists ----
 
 export type NewTask = { text: string; indent: number }
@@ -199,15 +313,10 @@ export function backupText(
   data: { dailyTasks: DailyTask[]; everydayTasks: EverydayTask[]; collections: Collection[]; collectionTasks: CollectionTask[] },
   today: string,
 ): string {
-  const lines = (tasks: (Ordered & { text: string; days?: number[] })[]) =>
+  const lines = (tasks: (Ordered & Repeat & { text: string })[]) =>
     [...tasks].sort(byOrder).map((t) => {
-      const days =
-        t.days && t.days.length < 7
-          ? ` (${WEEK.filter((d) => t.days!.includes(d))
-              .map((d) => WEEKDAYS[d]!.slice(0, 3))
-              .join(', ')})`
-          : ''
-      return `${'  '.repeat(t.indent ?? 0)}- ${t.text}${days}`
+      const when = describeRepeat(t)
+      return `${'  '.repeat(t.indent ?? 0)}- ${t.text}${when && ` (${when})`}`
     })
   const section = (title: string, tasks: Parameters<typeof lines>[0]) => [title, ...lines(tasks), ''].join('\n')
   const days = [...new Set(data.dailyTasks.filter((t) => t.date > today).map((t) => t.date))].sort()

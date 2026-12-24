@@ -19,16 +19,19 @@ import {
   del,
   openMove,
   swipe,
+  everywhere,
+  daily,
+  openSchedule,
 } from './helpers'
 
 test('type, Enter, type; delete and undo; nothing can be completed', async ({ page }) => {
   await signIn(page)
   await add(page, 'one', 'two', 'three')
-  await expect(texts(page)).toHaveText(['one.', 'two.', 'three.'])
+  await expect(texts(page)).toHaveText(['One.', 'Two.', 'Three.'])
   await del(page, 'two')
-  await expect(texts(page)).toHaveText(['one.', 'three.'])
+  await expect(texts(page)).toHaveText(['One.', 'Three.'])
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(texts(page)).toHaveText(['one.', 'two.', 'three.'])
+  await expect(texts(page)).toHaveText(['One.', 'Two.', 'Three.'])
   await del(page, 'two')
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0, { timeout: 7000 })
   await expect(page.getByRole('checkbox')).toHaveCount(0)
@@ -41,16 +44,16 @@ test('dragging reorders and stays after reopening', async ({ page }) => {
   await expect(texts(page)).toHaveCount(3)
   await page.waitForTimeout(400)
   await drag(page, 'three', 'one')
-  await expect(texts(page)).toHaveText(['three.', 'one.', 'two.'])
+  await expect(texts(page)).toHaveText(['Three.', 'One.', 'Two.'])
   await synced(page)
   await page.reload()
-  await expect(texts(page)).toHaveText(['three.', 'one.', 'two.'])
+  await expect(texts(page)).toHaveText(['Three.', 'One.', 'Two.'])
 })
 
 test('two devices sync, and a second device opens the same list', async ({ browser, contextOptions }) => {
   const [a, b] = await Promise.all([device(browser, contextOptions), device(browser, contextOptions)])
   await add(a, 'from a')
-  await expect(texts(b)).toHaveText(['from a.'])
+  await expect(texts(b)).toHaveText(['From a.'])
   await del(b, 'from a')
   await expect(texts(a)).toHaveCount(0)
 })
@@ -64,23 +67,23 @@ test('opens offline, works fully, and syncs after reconnecting', async ({ browse
   await a.context().setOffline(true)
   // Playwright's WebKit can't reload through a service worker while offline.
   if (browserName === 'chromium') await a.reload()
-  await expect(texts(a)).toHaveText(['keep.', 'remove.', 'send.'])
+  await expect(texts(a)).toHaveText(['Keep.', 'Remove.', 'Send.'])
   expect(await a.evaluate(() => document.fonts.load('700 20px Quicksand').then((f) => f.length))).toBe(1)
   await add(a, 'offline')
   await del(a, 'remove')
   await openMove(a, 'send')
   await a.getByRole('button', { name: 'Tomorrow' }).click()
-  await expect(texts(a)).toHaveText(['keep.', 'offline.'])
+  await expect(texts(a)).toHaveText(['Keep.', 'Offline.'])
   await expect(a.locator('.sync')).toHaveText('Offline, will sync')
   if (browserName === 'chromium') {
     await a.reload()
-    await expect(texts(a)).toHaveText(['keep.', 'offline.'])
+    await expect(texts(a)).toHaveText(['Keep.', 'Offline.'])
   }
   await expect(texts(b)).toHaveCount(3)
   await a.context().setOffline(false)
-  await expect(texts(b)).toHaveText(['keep.', 'offline.'], { timeout: 25_000 })
+  await expect(texts(b)).toHaveText(['Keep.', 'Offline.'], { timeout: 25_000 })
   await openTomorrow(b)
-  await expect(texts(b)).toHaveText(['send.'])
+  await expect(texts(b)).toHaveText(['Send.'])
 })
 
 test('rollover: once each, on both devices, after days away', async ({ browser, contextOptions }) => {
@@ -89,24 +92,24 @@ test('rollover: once each, on both devices, after days away', async ({ browser, 
   await addEveryday(a, 'water', 'stretch')
   await del(a, 'finish')
   await del(a, 'water', 'Delete for this day')
-  await expect(everyday(a).locator('.text'), 'on the device that deleted it').toHaveText(['stretch.'])
-  await expect(everyday(b).locator('.text'), 'on the other device').toHaveText(['stretch.'])
+  await expect(everyday(a).locator('.text'), 'on the device that deleted it').toHaveText(['Stretch.'])
+  await expect(everyday(b).locator('.text'), 'on the other device').toHaveText(['Stretch.'])
   for (const days of [1, 5]) {
     for (const p of [a, b]) {
       await jump(p, inDays(days))
-      await expect(texts(p)).toHaveText(['stay.'])
-      await expect(everyday(p).locator('.text')).toHaveText(['water.', 'stretch.'])
+      await expect(texts(p)).toHaveText(['Stay.'])
+      await expect(everyday(p).locator('.text')).toHaveText(['Water.', 'Stretch.'])
     }
   }
   await editEveryday(a)
   await a.getByRole('button', { name: 'Remove from every day: water' }).click()
-  await expect(everyday(b).locator('.text')).toHaveText(['stretch.'])
+  await expect(everyday(b).locator('.text')).toHaveText(['Stretch.'])
 })
 
 test('switches at midnight while open', async ({ page }) => {
   await signIn(page)
   await add(page, 'late')
-  await expect(texts(page)).toHaveText(['late.'])
+  await expect(texts(page)).toHaveText(['Late.'])
   const before = await page.locator('main .lead').textContent()
   const d = new Date()
   await page.clock.install({ time: new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 56) })
@@ -114,7 +117,7 @@ test('switches at midnight while open', async ({ page }) => {
   await expect(page.locator('main .lead')).toHaveText(before!)
   await expect(page.locator('main .lead')).not.toHaveText(before!, { timeout: 9000 })
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
-  await expect(texts(page)).toHaveText(['late.'])
+  await expect(texts(page)).toHaveText(['Late.'])
 })
 
 test('collections: create, rename, reorder, move, confirm delete', async ({ page }) => {
@@ -139,7 +142,7 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await jump(page, inDays(3))
   await page.getByRole('link', { name: 'Collections' }).click()
   await page.getByRole('link', { name: /Books/ }).click()
-  await expect(texts(page)).toHaveText(['read paper.'])
+  await expect(texts(page)).toHaveText(['Read paper.'])
   await page.getByRole('button', { name: 'Rename' }).click()
   await page.getByLabel('Collection name').fill('Reading')
   await page.keyboard.press('Enter')
@@ -151,12 +154,12 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await add(page, 'goes too')
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('button', { name: 'Keep it' }).click()
-  await expect(texts(page)).toHaveText(['goes too.'])
+  await expect(texts(page)).toHaveText(['Goes too.'])
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('button', { name: 'Delete collection' }).click()
   await expect(names).toHaveText(['Ideas'])
   await page.getByRole('link', { name: 'Days' }).click()
-  await expect(texts(page)).toHaveText(['read paper.'])
+  await expect(texts(page)).toHaveText(['Read paper.'])
 })
 
 test('everyday tasks appear only on their chosen weekdays, and the week boxes jump to a day', async ({ page }) => {
@@ -165,6 +168,7 @@ test('everyday tasks appear only on their chosen weekdays, and the week boxes ju
   await addEveryday(page, 'gym', 'water')
   await expect(everyday(page).getByRole('textbox')).toHaveCount(0)
   await editEveryday(page)
+  await openSchedule(page, 'gym')
   const gym = page.getByRole('group', { name: 'Days for gym' })
   for (const d of ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Saturday', 'Sunday']) {
     await gym.getByRole('button', { name: d }).click()
@@ -173,7 +177,7 @@ test('everyday tasks appear only on their chosen weekdays, and the week boxes ju
   await gym.getByRole('button', { name: 'Friday' }).click() // the last day stays on
   await expect(gym.getByRole('button', { name: 'Friday' })).toHaveAttribute('aria-pressed', 'true')
   await closeSheet(page)
-  await expect(everyday(page).locator('.text')).toHaveText(['water.'])
+  await expect(everyday(page).locator('.text')).toHaveText(['Water.'])
 
   await page.getByRole('link', { name: 'Days' }).click()
   const week = page.getByRole('group', { name: 'Days of the week' }).getByRole('button')
@@ -181,10 +185,10 @@ test('everyday tasks appear only on their chosen weekdays, and the week boxes ju
   await expect(week.nth(1)).toBeDisabled()
   await week.nth(4).click()
   await expect(page.getByRole('heading', { name: 'Friday', level: 1 })).toBeVisible()
-  await expect(everyday(page).locator('.text')).toHaveText(['gym.', 'water.'])
+  await expect(everyday(page).locator('.text')).toHaveText(['Gym.', 'Water.'])
   await add(page, 'on friday')
   await week.nth(5).click()
-  await expect(everyday(page).locator('.text')).toHaveText(['water.'])
+  await expect(everyday(page).locator('.text')).toHaveText(['Water.'])
   await expect(texts(page)).toHaveCount(0)
   await week.nth(2).click()
   await expect(page.getByRole('heading', { name: 'Today', level: 1 })).toBeVisible()
@@ -217,8 +221,8 @@ test('indenting: spaces, buttons, nesting that moves together, and no limit', as
   await page.getByRole('button', { name: 'Outdent new task' }).click()
   await page.keyboard.press('Enter')
   await add(page, 'other')
-  await expect(texts(page)).toHaveText(['trip.', 'pack.', 'socks.', 'x.', 'other.'])
-  await expect.poll(levels).toEqual({ trip: 0, pack: 1, socks: 3, x: 2, other: 0 })
+  await expect(texts(page)).toHaveText(['Trip.', 'Pack.', 'Socks.', 'X.', 'Other.'])
+  await expect.poll(levels).toEqual({ Trip: 0, Pack: 1, Socks: 3, X: 2, Other: 0 })
 
   const shift = async (name: string) => {
     if (isMobile) {
@@ -230,30 +234,30 @@ test('indenting: spaces, buttons, nesting that moves together, and no limit', as
       await closeSheet(page)
     } else await page.getByRole('button', { name: `${name}.`, exact: true }).click()
   }
-  await shift('Indent: pack')
-  await expect.poll(levels).toEqual({ trip: 0, pack: 2, socks: 4, x: 3, other: 0 })
-  await shift('Outdent: pack')
-  await expect.poll(levels).toEqual({ trip: 0, pack: 1, socks: 3, x: 2, other: 0 })
+  await shift('Indent: Pack')
+  await expect.poll(levels).toEqual({ Trip: 0, Pack: 2, Socks: 4, X: 3, Other: 0 })
+  await shift('Outdent: Pack')
+  await expect.poll(levels).toEqual({ Trip: 0, Pack: 1, Socks: 3, X: 2, Other: 0 })
 
   await page.waitForTimeout(400)
   await drag(page, 'other', 'trip')
-  await expect(texts(page)).toHaveText(['other.', 'trip.', 'pack.', 'socks.', 'x.'])
+  await expect(texts(page)).toHaveText(['Other.', 'Trip.', 'Pack.', 'Socks.', 'X.'])
   await page.waitForTimeout(300)
   await drag(page, 'trip', 'other')
-  await expect(texts(page)).toHaveText(['trip.', 'pack.', 'socks.', 'x.', 'other.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'Pack.', 'Socks.', 'X.', 'Other.'])
 
   await openMove(page, 'pack')
   await page.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).click()
-  await expect(texts(page)).toHaveText(['trip.', 'other.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'Other.'])
   await openTomorrow(page)
-  await expect(texts(page)).toHaveText(['pack.', 'socks.', 'x.'])
-  await expect.poll(levels).toEqual({ trip: 0, pack: 0, socks: 2, x: 1, other: 0 })
+  await expect(texts(page)).toHaveText(['Pack.', 'Socks.', 'X.'])
+  await expect.poll(levels).toEqual({ Trip: 0, Pack: 0, Socks: 2, X: 1, Other: 0 })
   await del(page, 'pack')
-  await expect(texts(page)).toHaveText(['socks.', 'x.'])
+  await expect(texts(page)).toHaveText(['Socks.', 'X.'])
 
   await add(page, `${' '.repeat(60)}deep`)
-  await expect(texts(page)).toHaveText(['socks.', 'x.', 'deep.'])
-  await expect.poll(async () => (await levels()).deep).toBe(60)
+  await expect(texts(page)).toHaveText(['Socks.', 'X.', 'Deep.'])
+  await expect.poll(async () => (await levels()).Deep).toBe(60)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const width = (await texts(page).last().boundingBox())!.width
   expect(width).toBeGreaterThan(40)
@@ -266,19 +270,19 @@ test('editing: click the words, Enter or leaving saves, Escape and empty keep th
   await texts(page).nth(0).click()
   await edit.fill('changed')
   await page.keyboard.press('Enter')
-  await expect(texts(page)).toHaveText(['changed.', 'second.'])
+  await expect(texts(page)).toHaveText(['Changed.', 'Second.'])
   await texts(page).nth(1).click()
   await edit.fill('left')
   await page.getByRole('heading', { name: 'Today', level: 1 }).click()
-  await expect(texts(page)).toHaveText(['changed.', 'left.'])
+  await expect(texts(page)).toHaveText(['Changed.', 'Left.'])
   await texts(page).nth(0).click()
   await edit.fill('nope')
   await page.keyboard.press('Escape')
-  await expect(texts(page)).toHaveText(['changed.', 'left.'])
+  await expect(texts(page)).toHaveText(['Changed.', 'Left.'])
   await texts(page).nth(0).click()
   await edit.fill('')
   await page.keyboard.press('Enter')
-  await expect(texts(page)).toHaveText(['changed.', 'left.'])
+  await expect(texts(page)).toHaveText(['Changed.', 'Left.'])
 
   await texts(page).nth(1).click()
   await edit.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 0))
@@ -287,8 +291,8 @@ test('editing: click the words, Enter or leaving saves, Escape and empty keep th
   await expect
     .poll(async () => (await server('dailyTasks')).map((t) => [t.text, t.indent]).sort())
     .toEqual([
-      ['changed.', 0],
-      ['left.', 1],
+      ['Changed.', 0],
+      ['Left.', 1],
     ])
 
   await addEveryday(page, 'water')
@@ -301,13 +305,13 @@ test('editing: click the words, Enter or leaving saves, Escape and empty keep th
   await edit.fill('tea')
   await page.keyboard.press('Enter')
   await closeSheet(page)
-  await expect(everyday(page).locator('.text')).toHaveText(['tea.'])
+  await expect(everyday(page).locator('.text')).toHaveText(['Tea.'])
 })
 
 test('every task ends with exactly one period', async ({ page }) => {
   await signIn(page)
-  await add(page, 'none', 'one.', 'three...', 'spaces.  ')
-  const want = ['none.', 'one.', 'three...', 'spaces.']
+  await add(page, 'none', 'One.', 'Three...', 'spaces.  ')
+  const want = ['None.', 'One.', 'Three...', 'Spaces.']
   await expect(texts(page)).toHaveText(want)
   await expect.poll(async () => (await server('dailyTasks')).map((t) => t.text).sort()).toEqual([...want].sort())
 })
@@ -332,14 +336,14 @@ test('the main page shows Today and every collection, ready to use', async ({ pa
   await page.keyboard.press('Enter')
   await books.getByLabel('Add to Books').fill(' sequel')
   await page.keyboard.press('Enter')
-  await expect(books.locator('.text')).toHaveText(['Dune.', 'sequel.'])
+  await expect(books.locator('.text')).toHaveText(['Dune.', 'Sequel.'])
   await openMove(books, 'Dune')
   await page.getByRole('dialog').getByRole('button', { name: 'Ideas' }).click()
-  await expect(page.getByRole('region', { name: 'Ideas' }).locator('.text')).toHaveText(['Dune.', 'sequel.'])
+  await expect(page.getByRole('region', { name: 'Ideas' }).locator('.text')).toHaveText(['Dune.', 'Sequel.'])
   await expect(books.locator('.text')).toHaveCount(0)
-  await expect(texts(page)).toHaveText(['errand.'])
+  await expect(texts(page)).toHaveText(['Errand.'])
   await page.getByRole('link', { name: 'Collections' }).click()
-  await expect(page.getByRole('region', { name: 'Ideas' }).locator('.text')).toHaveText(['Dune.', 'sequel.'])
+  await expect(page.getByRole('region', { name: 'Ideas' }).locator('.text')).toHaveText(['Dune.', 'Sequel.'])
 })
 
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true })
@@ -370,22 +374,22 @@ test('dragging onto a day box and between lists', async ({ page, isMobile }) => 
 
   // Onto a task: lands just above it. Onto the empty part of a card: lands at the end.
   await dragTo(page, 'errand', region(page, 'Books').locator('.row'), 'top')
-  await expect(region(page, 'Books').locator('.text')).toHaveText(['errand.', 'Dune.'])
-  await expect(texts(page)).toHaveText(['trip.', 'pack.'])
+  await expect(region(page, 'Books').locator('.text')).toHaveText(['Errand.', 'Dune.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'Pack.'])
   await page.waitForTimeout(400)
   await dragTo(page, 'trip', region(page, 'Ideas'))
-  await expect(region(page, 'Ideas').locator('.text')).toHaveText(['trip.', 'pack.'])
+  await expect(region(page, 'Ideas').locator('.text')).toHaveText(['Trip.', 'Pack.'])
   await page.waitForTimeout(400)
   await dragTo(page, 'errand', region(page, 'Ideas'), 'end')
-  await expect(region(page, 'Ideas').locator('.text')).toHaveText(['trip.', 'pack.', 'errand.'])
+  await expect(region(page, 'Ideas').locator('.text')).toHaveText(['Trip.', 'Pack.', 'Errand.'])
   await page.waitForTimeout(400)
   await dragTo(page, 'trip', region(page, 'Tasks'))
-  await expect(texts(page)).toHaveText(['trip.', 'pack.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'Pack.'])
   await expect
     .poll(async () => (await server('dailyTasks')).map((t) => [t.text, t.indent]).sort())
     .toEqual([
-      ['pack.', 1],
-      ['trip.', 0],
+      ['Pack.', 1],
+      ['Trip.', 0],
     ])
 
   await jump(page, new Date(2030, 0, 9, 9)) // a Wednesday
@@ -399,11 +403,11 @@ test('dragging onto a day box and between lists', async ({ page, isMobile }) => 
   await expect(box('Friday')).toHaveClass(/busy/)
   await expect(box('Wednesday')).not.toHaveClass(/busy/)
   await box('Friday').click()
-  await expect(texts(page)).toHaveText(['trip.', 'pack.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'Pack.'])
   // A day that's over takes nothing.
   await page.waitForTimeout(400)
   await dragTo(page, 'pack', box('Monday'))
-  await expect(texts(page)).toHaveText(['trip.', 'pack.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'Pack.'])
 })
 
 test('says when everything is finished', async ({ page }) => {
@@ -427,7 +431,7 @@ test('says when everything is finished', async ({ page }) => {
   // Tomorrow is a fresh start: the everyday task is back, and an empty list isn't "finished".
   await page.getByRole('link', { name: 'Days' }).click()
   await openTomorrow(page)
-  await expect(everyday(page).locator('.text')).toHaveText(['water.'])
+  await expect(everyday(page).locator('.text')).toHaveText(['Water.'])
   await expect(dailyDone.or(tasksDone)).toHaveCount(0)
 })
 
@@ -438,15 +442,15 @@ test('swiping: left deletes, right moves, and short or upward swipes do nothing'
   const rows = region(page, 'Tasks').locator('.row')
   await swipe(rows.first(), -40)
   await swipe(rows.first(), 40)
-  await expect(texts(page)).toHaveText(['one.', 'two.'])
+  await expect(texts(page)).toHaveText(['One.', 'Two.'])
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await swipe(rows.first(), -120)
-  await expect(texts(page)).toHaveText(['two.'])
+  await expect(texts(page)).toHaveText(['Two.'])
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(texts(page)).toHaveText(['one.', 'two.'])
+  await expect(texts(page)).toHaveText(['One.', 'Two.'])
   await swipe(rows.first(), 120)
   await page.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).click()
-  await expect(texts(page)).toHaveText(['two.'])
+  await expect(texts(page)).toHaveText(['Two.'])
   await swipe(everyday(page).locator('.row'), 120)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await swipe(everyday(page).locator('.row'), -120)
@@ -465,29 +469,29 @@ test('folding hides only what was folded, and search brings it back', async ({ p
   expect(await left(1)).toBeGreaterThan(await left(0))
   expect(await left(2)).toBeGreaterThan(await left(1))
   await page.mouse.click(words.x + words.width - 4, words.y + words.height / 2)
-  await expect(page.getByLabel('Edit task')).toHaveValue('trip.')
+  await expect(page.getByLabel('Edit task')).toHaveValue('Trip.')
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Hide nested: trip' }).click()
-  await expect(texts(page)).toHaveText(['trip.', 'after.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'After.'])
   await page.screenshot({ path: `test-results/shots/${test.info().project.name}-folded.png` })
   // Something new that lands under a folded task stays in view.
   await del(page, 'after')
   await add(page, ' new')
-  await expect(texts(page)).toHaveText(['trip.', 'new.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'New.'])
   await page.reload()
-  await expect(texts(page)).toHaveText(['trip.', 'new.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'New.'])
 
   await page.getByRole('button', { name: 'Search' }).click()
   await page.getByLabel('Find a task').fill('SOCK')
-  await expect(page.getByRole('list', { name: 'Results' }).getByRole('listitem')).toHaveText(['socks.Today'])
+  await expect(page.getByRole('list', { name: 'Results' }).getByRole('listitem')).toHaveText(['Socks.Today'])
   await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(texts(page)).toHaveText(['trip.', 'pack.', 'socks.', 'new.'])
+  await expect(texts(page)).toHaveText(['Trip.', 'Pack.', 'Socks.', 'New.'])
 
   await page.getByRole('button', { name: 'Hide nested: trip' }).click()
-  await expect(texts(page)).toHaveText(['trip.'])
+  await expect(texts(page)).toHaveText(['Trip.'])
   await del(page, 'trip')
-  await expect(texts(page)).toHaveText(['pack.', 'socks.', 'new.'])
+  await expect(texts(page)).toHaveText(['Pack.', 'Socks.', 'New.'])
 })
 
 test('pasting a list makes a task per line, keeps its shape, and can be undone', async ({ page }) => {
@@ -501,8 +505,8 @@ test('pasting a list makes a task per line, keeps its shape, and can be undone',
       el.dispatchEvent(e)
     }, text)
   await paste('- milk\n    - oat\n\n2. bread.\n[ ] eggs')
-  await expect(texts(page)).toHaveText(['milk.', 'oat.', 'bread.', 'eggs.'])
-  await expect.poll(async () => (await server('dailyTasks')).filter((t) => t.indent).map((t) => t.text)).toEqual(['oat.'])
+  await expect(texts(page)).toHaveText(['Milk.', 'Oat.', 'Bread.', 'Eggs.'])
+  await expect.poll(async () => (await server('dailyTasks')).filter((t) => t.indent).map((t) => t.text)).toEqual(['Oat.'])
   await page.getByRole('button', { name: 'Undo' }).click()
   await expect(texts(page)).toHaveCount(0)
 })
@@ -514,8 +518,8 @@ test('links open, and the rest of the task still edits', async ({ page }) => {
   await expect(links).toHaveText(['mjones.page/a', 'www.example.com'])
   await expect(links.nth(0)).toHaveAttribute('href', 'https://mjones.page/a')
   await expect(links.nth(1)).toHaveAttribute('href', 'https://www.example.com')
-  await region(page, 'Tasks').getByRole('button', { name: 'read', exact: true }).click()
-  await expect(page.getByLabel('Edit task')).toHaveValue('read https://mjones.page/a today.')
+  await region(page, 'Tasks').getByRole('button', { name: 'Read', exact: true }).click()
+  await expect(page.getByLabel('Edit task')).toHaveValue('Read https://mjones.page/a today.')
 })
 
 test('keyboard shortcuts work, but never while typing', async ({ page, isMobile }) => {
@@ -527,7 +531,7 @@ test('keyboard shortcuts work, but never while typing', async ({ page, isMobile 
   await page.keyboard.press('Tab')
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
-  await expect(texts(page)).toHaveText(['not t/n?.'])
+  await expect(texts(page)).toHaveText(['Not t/n?.'])
   await expect.poll(async () => (await server('dailyTasks')).map((t) => t.indent)).toEqual([1])
   await page.getByRole('link', { name: 'Days' }).click()
   await page.keyboard.press('ArrowLeft')
@@ -552,51 +556,51 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   const press = (...keys: string[]) => keys.reduce((p, k) => p.then(() => page.keyboard.press(k)), Promise.resolve())
   const on = (text: string) => expect(page.locator('.text:focus')).toHaveText(text)
   await press('ArrowDown')
-  await on('water.')
+  await on('Water.')
   await press('ArrowUp') // already at the top
-  await on('water.')
+  await on('Water.')
   await press('ArrowDown', 'ArrowDown')
-  await on('see www.example.com.')
+  await on('See www.example.com.')
   await page.waitForTimeout(300)
   await page.screenshot({ path: 'test-results/shots/computer-arrows.png' })
   await press('ArrowDown', 'ArrowDown')
   await expect(page.getByLabel('Add a task')).toBeFocused()
   await press('ArrowUp')
-  await on('three.')
+  await on('Three.')
 
   // Enter edits. Enter again saves and stays put; stepping away saves too.
-  await press('Enter', 'End', 'Backspace')
+  await press('Enter')
   await page.keyboard.type('!')
   await press('Enter')
-  await on('three!.')
+  await on('Three!.')
   await press('ArrowUp', 'Enter')
-  await expect(page.getByLabel('Edit task')).toHaveValue('see www.example.com.')
+  await expect(page.getByLabel('Edit task')).toHaveValue('See www.example.com.')
   await press('Escape')
-  await on('see www.example.com.')
+  await on('See www.example.com.')
   await press('ArrowUp', 'Enter')
   await page.keyboard.type(' more')
   await press('ArrowDown')
-  await on('see www.example.com.')
-  await expect(texts(page)).toHaveText(['one. more.', 'see www.example.com.', 'three!.'])
+  await on('See www.example.com.')
+  await expect(texts(page)).toHaveText(['One more.', 'See www.example.com.', 'Three!.'])
   await expect
     .poll(async () => (await server('dailyTasks')).map((t) => t.text).sort())
-    .toEqual(['one. more.', 'see www.example.com.', 'three!.'])
+    .toEqual(['One more.', 'See www.example.com.', 'Three!.'])
 
   // Deleting from the keyboard keeps your place.
   await press('ArrowUp')
-  await on('one. more.')
-  await page.getByRole('button', { name: 'Delete: one. more.' }).focus()
+  await on('One more.')
+  await page.getByRole('button', { name: 'Delete: one more.' }).focus()
   await press('Enter')
-  await expect(texts(page)).toHaveText(['see www.example.com.', 'three!.'])
+  await expect(texts(page)).toHaveText(['See www.example.com.', 'Three!.'])
   await press('ArrowDown')
-  await on('see www.example.com.')
+  await on('See www.example.com.')
 
   // A long task that wraps: the arrows move inside it before leaving it.
   await page.getByLabel('Add a task').fill('long words '.repeat(40))
   await press('Enter')
   await expect(texts(page)).toHaveCount(3)
   await press('ArrowUp')
-  await on('long words '.repeat(40).trim() + '.')
+  await on('Long words ' + 'long words '.repeat(39).trim() + '.')
   await press('Enter', 'ArrowUp')
   await expect(page.getByLabel('Edit task')).toBeFocused()
 
@@ -605,7 +609,230 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   await page.getByRole('button', { name: 'Edit everyday tasks' }).click()
   await page.getByRole('dialog').getByRole('textbox').last().focus()
   await press('ArrowUp')
-  await expect(page.getByRole('dialog').locator('.text:focus')).toHaveText('water.')
+  await expect(page.getByRole('dialog').locator('.text:focus')).toHaveText('Water.')
+})
+
+const press = async (page: Page, ...keys: string[]) => {
+  for (const k of keys) await page.keyboard.press(k)
+}
+
+test('the outlined task: type to edit, delete, indent, reorder, move', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a keyboard')
+  await signIn(page)
+  await add(page, 'one', 'two', 'three', 'www.example.com')
+  await expect(texts(page)).toHaveCount(4)
+  await page.locator('h1').click()
+  const on = (text: string) => expect(page.locator('.text:focus')).toHaveText(text)
+
+  // Every letter goes in, shortcuts like N and T included, and the period stays last.
+  await press(page, 'ArrowDown')
+  await page.keyboard.type('nt? m/z')
+  await expect(page.getByLabel('Edit task')).toHaveValue('Onent? m/z.')
+  await page.keyboard.type('.')
+  await press(page, 'Enter')
+  await on('Onent? m/z.')
+  await press(page, 'ArrowDown', '!', 'Escape')
+  await on('Two.')
+
+  const indentOf = (n: number) =>
+    expect.poll(async () => (await server('dailyTasks')).find((t) => t.text === 'Two.')!.indent).toBe(n)
+  for (const [key, n] of [
+    ['Tab', 1],
+    ['Tab', 2],
+    ['Shift+Tab', 1],
+  ] as const) {
+    await press(page, key)
+    await indentOf(n)
+  }
+  await press(page, 'Shift+Tab')
+  await on('Two.')
+  await press(page, 'Alt+ArrowDown')
+  await expect(texts(page)).toHaveText(['Onent? m/z.', 'Three.', 'Two.', 'www.example.com.'])
+  await on('Two.')
+  await press(page, 'Alt+ArrowDown')
+  await expect(texts(page)).toHaveText(['Onent? m/z.', 'Three.', 'www.example.com.', 'Two.'])
+  await press(page, 'Alt+ArrowUp')
+  await expect(texts(page)).toHaveText(['Onent? m/z.', 'Three.', 'Two.', 'www.example.com.'])
+
+  await press(page, 'Alt+KeyM')
+  await page.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(texts(page)).toHaveText(['Onent? m/z.', 'Three.', 'www.example.com.'])
+
+  // Delete goes on to the next task; holding it down stops at one.
+  await page.locator('h1').click()
+  await press(page, 'Escape')
+  await texts(page).first().focus()
+  await page.keyboard.down('Delete')
+  await page.keyboard.down('Delete')
+  await page.keyboard.down('Delete')
+  await page.keyboard.up('Delete')
+  await expect(texts(page)).toHaveText(['Three.', 'www.example.com.'])
+  await on('Three.')
+  await press(page, 'Escape', 't')
+  await expect(texts(page)).toHaveText(['Three.', 'www.example.com.'])
+})
+
+test('undo: moves, edits, order and indents, newest first', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'needs a keyboard')
+  await signIn(page)
+  await add(page, 'one', ' under', 'two')
+  await expect(texts(page)).toHaveText(['One.', 'Under.', 'Two.'])
+  await page.locator('h1').click()
+  await texts(page).first().focus()
+  await press(page, 'Alt+ArrowDown') // reorder
+  await expect(texts(page)).toHaveText(['Two.', 'One.', 'Under.'])
+  await press(page, 'Tab') // indent
+  await expect.poll(async () => (await server('dailyTasks')).map((t) => t.indent).sort()).toEqual([0, 1, 2])
+  await page.keyboard.type(' more') // edit
+  await press(page, 'Enter')
+  await expect(texts(page)).toHaveText(['Two.', 'One more.', 'Under.'])
+  await openMove(page, 'one more')
+  await page.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).click()
+  await expect(texts(page)).toHaveText(['Two.'])
+  await del(page, 'two')
+  await expect(texts(page)).toHaveCount(0)
+
+  await press(page, 'ControlOrMeta+z')
+  await expect(texts(page)).toHaveText(['Two.'])
+  await press(page, 'ControlOrMeta+z')
+  await expect(texts(page)).toHaveText(['Two.', 'One more.', 'Under.'])
+  await press(page, 'ControlOrMeta+z')
+  await expect(texts(page)).toHaveText(['Two.', 'One.', 'Under.'])
+  await press(page, 'ControlOrMeta+z')
+  await expect.poll(async () => (await server('dailyTasks')).map((t) => t.indent).sort()).toEqual([0, 0, 1])
+  await press(page, 'ControlOrMeta+z')
+  await expect(texts(page)).toHaveText(['One.', 'Under.', 'Two.'])
+  await press(page, 'ControlOrMeta+z') // nothing left; adding isn't undone
+  await expect(texts(page)).toHaveText(['One.', 'Under.', 'Two.'])
+
+  // While typing it only undoes typing.
+  await del(page, 'two')
+  await page.getByLabel('Add a task').fill('half')
+  await press(page, 'ControlOrMeta+z')
+  await expect(texts(page)).toHaveText(['One.', 'Under.'])
+})
+
+test('undo never overwrites what another device changed since', async ({ browser, contextOptions }) => {
+  const [a, b] = await Promise.all([device(browser, contextOptions), device(browser, contextOptions)])
+  await page0(a)
+  await expect(texts(b)).toHaveText(['Edited.', 'Moved.', 'Worded.'])
+  const edit = async (page: Page, from: string, to: string) => {
+    await daily(page).getByRole('button', { name: from, exact: true }).click()
+    await page.getByLabel('Edit task').fill(to)
+    await page.keyboard.press('Enter')
+    await expect(texts(page).getByText(to, { exact: true })).toBeVisible()
+  }
+  const undo = (page: Page, about: string) =>
+    page.locator('.toast', { hasText: about }).getByRole('button', { name: 'Undo' }).click()
+
+  await edit(a, 'Edited.', 'Mine.')
+  await expect(texts(b).getByText('Mine.', { exact: true })).toBeVisible()
+  await edit(b, 'Mine.', 'Theirs.')
+  await expect(texts(a).getByText('Theirs.', { exact: true })).toBeVisible()
+  await undo(a, 'Edited')
+  await expect(a.getByText('can’t be undone')).toBeVisible()
+  await expect(texts(a).getByText('Theirs.', { exact: true })).toBeVisible()
+
+  // Moved here, moved on there: undo leaves it where they put it.
+  await openMove(a, 'moved')
+  await a.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).click()
+  await openTomorrow(b)
+  await openMove(b, 'moved')
+  await b.getByRole('dialog').getByRole('button', { name: 'Books' }).click()
+  await expect(a.getByRole('region', { name: 'Books' }).locator('.text')).toHaveText(['Moved.'])
+  await undo(a, 'Moved')
+  await expect(a.getByRole('region', { name: 'Books' }).locator('.text')).toHaveText(['Moved.'])
+
+  // Reworded after the move: undo brings it back with the new words.
+  await openMove(a, 'worded')
+  await a.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).click()
+  await edit(b, 'Worded.', 'Reworded.')
+  await undo(a, 'Moved')
+  await expect(texts(a).getByText('Reworded.', { exact: true })).toBeVisible()
+  await expect.poll(async () => (await everywhere()).map((t) => t.text).sort()).toEqual(['Moved.', 'Reworded.', 'Theirs.'])
+})
+async function page0(a: Page) {
+  await a.getByLabel('New collection').fill('Books')
+  await a.keyboard.press('Enter')
+  await add(a, 'edited', 'moved', 'worded')
+}
+
+test('repeating every other week and every month', async ({ page }) => {
+  await signIn(page)
+  await jump(page, new Date(2026, 11, 23, 9)) // a Wednesday
+  await addEveryday(page, 'trash', 'rent')
+  await editEveryday(page)
+  // Out of the way until asked for.
+  await expect(page.getByLabel('How often: Trash.')).toHaveCount(0)
+  await openSchedule(page, 'trash')
+  await openSchedule(page, 'rent')
+  await page.getByLabel('How often: Trash.').selectOption('Every other week')
+  await page.getByLabel('How often: Rent.').selectOption('Every month')
+  await expect(page.getByLabel('Day of the month: Rent.')).toHaveValue('23')
+  await page.getByLabel('Day of the month: Rent.').selectOption('On the 1st')
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-repeat.png` })
+  await closeSheet(page)
+  const list = everyday(page).locator('.text')
+  const at = async (day: string, ...tasks: string[]) => {
+    await page.evaluate((d) => {
+      location.hash = `#/day/${d}`
+    }, day)
+    await expect(list).toHaveText(tasks)
+  }
+  await expect(list).toHaveText(['Trash.'])
+  await at('2026-12-30')
+  await at('2027-01-01', 'Rent.')
+  await at('2027-01-06', 'Trash.')
+  await at('2027-02-01', 'Trash.', 'Rent.')
+  await editEveryday(page)
+  await expect(page.getByRole('button', { name: 'When: Rent.' })).toHaveText('Monthly on the 1st')
+  await openSchedule(page, 'trash')
+  await page.getByLabel('Starting: Trash.').selectOption('Starting next week')
+  await closeSheet(page)
+  await at('2026-12-30', 'Trash.')
+  await at('2027-01-06')
+})
+
+test('a day in the words brings a suggestion, and nothing moves by itself', async ({ page }) => {
+  await signIn(page)
+  await jump(page, new Date(2026, 11, 23, 9)) // a Wednesday
+  await add(page, 'milk')
+  const ask = page.getByRole('group', { name: 'Move to another day?' })
+  await expect(texts(page)).toHaveText(['Milk.'])
+  await expect(ask).toHaveCount(0)
+  await add(page, 'dentist friday')
+  await expect(ask).toBeVisible()
+  await expect(texts(page)).toHaveText(['Milk.', 'Dentist friday.'])
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-suggest.png` })
+  await ask.getByRole('button', { name: 'Keep here' }).click()
+  await expect(ask).toHaveCount(0)
+  await add(page, 'party next friday')
+  await ask.getByRole('button', { name: 'Friday, January 1' }).click()
+  await expect(ask).toHaveCount(0)
+  await expect(texts(page)).toHaveText(['Milk.', 'Dentist friday.'])
+  await page.getByRole('button', { name: 'Undo' }).last().click()
+  await expect(texts(page)).toHaveText(['Milk.', 'Dentist friday.', 'Party next friday.'])
+  await add(page, 'call tomorrow')
+  await ask.getByRole('button', { name: 'Another day' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Tomorrow', exact: true }).click()
+  await expect(texts(page)).toHaveCount(3)
+})
+
+test('every task starts with a capital', async ({ page }) => {
+  await signIn(page)
+  await add(page, 'milk', '3 eggs', '"quoted" words', 'iPhone case', 'www.example.com', 'élan', 'ALREADY')
+  await expect(texts(page)).toHaveText([
+    'Milk.',
+    '3 eggs.',
+    '"Quoted" words.',
+    'iPhone case.',
+    'www.example.com.',
+    'Élan.',
+    'ALREADY.',
+  ])
+  await expect.poll(async () => (await server('dailyTasks')).map((t) => t.text)).toContain('Milk.')
 })
 
 test('the backup holds everything', async ({ page, isMobile }) => {
@@ -620,8 +847,8 @@ test('the backup holds everything', async ({ page, isMobile }) => {
   if (isMobile) await page.evaluate(() => Object.defineProperty(navigator, 'canShare', { value: undefined }))
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()])
   const text = await readFile(await file.path(), 'utf8')
-  expect(text).toContain('EVERY DAY\n- water.\n')
-  expect(text).toContain('TODAY\n- trip.\n  - pack.\n')
+  expect(text).toContain('EVERY DAY\n- Water.\n')
+  expect(text).toContain('TODAY\n- Trip.\n  - Pack.\n')
   expect(text).toContain('BOOKS\n- Dune.\n')
 })
 
@@ -685,6 +912,7 @@ test('screenshots', async ({ page }, info) => {
   await shot('move')
   await closeSheet(page)
   await editEveryday(page)
+  await openSchedule(page, 'Read one paper')
   const paper = page.getByRole('group', { name: 'Days for Read one paper' })
   for (const d of ['Tuesday', 'Saturday', 'Sunday']) await paper.getByRole('button', { name: d }).click()
   await page.waitForTimeout(500)

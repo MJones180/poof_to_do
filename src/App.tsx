@@ -1,20 +1,26 @@
 import { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, type User } from 'firebase/auth'
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import * as store from './data'
 import { auth } from './firebase'
-import { useOnline, useRoute, useShortcuts, useTaskArrows, useToday } from './hooks'
+import { rowKeys, useOnline, useRoute, useShortcuts, useTaskArrows, useToday } from './hooks'
 import {
   addDays,
   backupText,
   byOrder,
   dailyFor,
+  describeRepeat,
   dayName,
   daysOf,
   everydayFor,
   longDate,
   parseKey,
   staleDismissals,
+  nth,
+  stepOrder,
+  suggestDay,
   toggleDay,
+  weeksApart,
+  tidy,
   WEEK,
   WEEKDAYS,
   weekOf,
@@ -24,6 +30,8 @@ import {
   type DailyTask,
   type EverydayTask,
   type NewTask,
+  type Ordered,
+  type Repeat,
 } from './logic'
 import { depth, DragArea, DropCard, level, Sortable, useDropZone } from './dnd'
 import { AddForm, DeleteButton, IndentButtons, Slide, TaskList, TaskText } from './TaskList'
@@ -107,7 +115,9 @@ function SignIn() {
   )
 }
 
-type Toast = { text: string; undo?: () => void; id: string }
+type Toast = { text: string; undo: boolean; kind?: string; id: string }
+// Returns false if there was nothing left to undo.
+type Undo = () => boolean | void
 type Open =
   | { sheet: 'move'; task: DailyTask | CollectionTask }
   | { sheet: 'pick-day' }
@@ -128,16 +138,39 @@ function Main({ uid }: { uid: string }) {
   const [toasts, setToasts] = useState<Toast[]>([])
   const failed = store.useFailedWrites()
 
-  // Every deletion keeps its own Undo for the full 5 seconds.
+  // What each change needs to be undone, newest last. ⌘Z works through all of them.
+  const steps = useRef<{ id: string; undo: Undo }[]>([])
+  const remember = useCallback((undo: Undo) => {
+    const id = crypto.randomUUID()
+    steps.current = [...steps.current.slice(-49), { id, undo }]
+    return id
+  }, [])
+  const latest = useRef(data)
+  useEffect(() => {
+    latest.current = data
+  })
+  const [suggestion, setSuggestion] = useState<{ id: string; date: string } | null>(null)
+
+  // Every deletion keeps its own Undo for the full 5 seconds. Moves and edits come in
+  // bursts, so only the newest of each shows.
   const hide = useCallback((id: string) => setToasts((all) => all.filter((t) => t.id !== id)), [])
   const show = useCallback(
-    (text: string, undo?: () => void) => {
-      const id = crypto.randomUUID()
-      setToasts((all) => [...all.filter((t) => t.undo), { text, undo, id }])
+    (text: string, undo?: Undo, kind?: string) => {
+      const id = undo ? remember(undo) : crypto.randomUUID()
+      setToasts((all) => [...all.filter((t) => t.undo && (!kind || t.kind !== kind)), { text, undo: !!undo, kind, id }])
       setTimeout(hide, 5000, id)
     },
-    [hide],
+    [hide, remember],
   )
+  function undo(id = steps.current.at(-1)?.id) {
+    const step = steps.current.find((s) => s.id === id)
+    if (!step) return true
+    steps.current = steps.current.filter((s) => s !== step)
+    hide(step.id)
+    if (step.undo() !== false) return true
+    show('It has changed since, so it can’t be undone')
+    return false
+  }
   useEffect(() => {
     if (failed) show('A change couldn’t be saved')
   }, [failed, show])
@@ -176,6 +209,7 @@ function Main({ uid }: { uid: string }) {
     t: () => go(route.page === 'day' ? 'day' : ''),
     '/': () => setOpen({ sheet: 'search' }),
     '?': () => setOpen({ sheet: 'shortcuts' }),
+    undo: () => steps.current.length > 0 && undo() && show('Undone'),
     ...(route.page === 'day' && {
       ArrowRight: () => goDay(addDays(day, 1)),
       ArrowLeft: () => day > today && goDay(addDays(day, -1)),
@@ -197,6 +231,55 @@ function Main({ uid }: { uid: string }) {
 
   const close = () => setOpen(null)
 
+  // Changes some fields, and remembers how to put them back. Undo leaves alone anything
+  // that has been changed again since, here or on another device.
+  function change(kind: store.OrderedKind, patches: store.Patch[]): Undo {
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+    const items = new Map((data[kind] as Ordered[]).map((t) => [t.id, t as store.Patch]))
+    const before = patches.flatMap(({ id, ...fields }) => {
+      const item = items.get(id)
+      return item ? [Object.fromEntries([['id', id], ...Object.keys(fields).map((k) => [k, item[k]])]) as store.Patch] : []
+    })
+    store.patch(kind, patches)
+    return () => {
+      const now = new Map((latest.current[kind] as Ordered[]).map((t) => [t.id, t as store.Patch]))
+      const mine = before.filter(({ id }) => {
+        const { id: _, ...fields } = patches.find((p) => p.id === id)!
+        return now.has(id) && Object.entries(fields).every(([k, v]) => same(now.get(id)![k], v))
+      })
+      if (!mine.length) return false
+      store.patch(kind, mine)
+    }
+  }
+  const saveOrder = (kind: store.OrderedKind, changes: Ordered[]) => {
+    if (changes.length) remember(change(kind, changes))
+  }
+  function shift(kind: store.OrderedKind, tasks: Ordered[], by: 1 | -1) {
+    if (!tasks.length || (tasks[0]!.indent ?? 0) + by < 0) return
+    remember(
+      change(
+        kind,
+        tasks.map((t) => ({ id: t.id, indent: (t.indent ?? 0) + by })),
+      ),
+    )
+  }
+  const findTask = (id: string) => [...latest.current.dailyTasks, ...latest.current.collectionTasks].find((t) => t.id === id)
+  function edit(task: DailyTask | CollectionTask, words: string) {
+    const text = tidy(words)
+    if (text === task.text) return
+    store.editTask(task, text)
+    const undoEdit = () => {
+      const now = findTask(task.id)
+      if (now?.text !== text) return false
+      store.editTask(now, task.text)
+    }
+    show(`Edited “${text}”`, undoEdit, 'edit')
+  }
+  function editEveryday(task: EverydayTask, words: string) {
+    const text = tidy(words)
+    if (text !== task.text) show(`Edited “${text}”`, change('everydayTasks', [{ id: task.id, text }]), 'edit')
+  }
+
   // The open task as it is now, with what's nested under it.
   function blockOf(task: DailyTask | CollectionTask): (DailyTask | CollectionTask)[] {
     const list: (DailyTask | CollectionTask)[] =
@@ -216,7 +299,22 @@ function Main({ uid }: { uid: string }) {
           ? dayName(target.date, today).toLowerCase()
           : longDate(target.date, today)
         : collections.find((c) => c.id === target.collectionId)?.name
-    show(`Moved ${tasks.length > 1 ? `${tasks.length} tasks ` : ''}to ${name}`)
+    const undoMove = () => {
+      const now = new Map(tasks.flatMap(({ id }) => findTask(id) ?? []).map((t) => [t.id, t]))
+      // Only what is still where this move put it.
+      const here = tasks.filter(({ id }) => {
+        const t = now.get(id)
+        return (
+          t &&
+          ('date' in target
+            ? 'date' in t && t.date === target.date
+            : 'collectionId' in t && t.collectionId === target.collectionId)
+        )
+      })
+      if (!here.length) return false
+      store.putBack(here, now)
+    }
+    show(`Moved ${tasks.length > 1 ? `${tasks.length} tasks ` : ''}to ${name}`, undoMove, 'move')
   }
 
   function dropInto(taskId: string, list: string, beforeId?: string) {
@@ -226,8 +324,14 @@ function Main({ uid }: { uid: string }) {
   }
 
   // Pasting a whole list can be undone in one tap.
-  const added = (items: NewTask[], undo: () => void) => {
+  const added = (items: NewTask[], { undo }: { undo: () => void }) => {
     if (items.length > 1) show(`Added ${items.length} tasks`, undo)
+  }
+  function addToDay(items: NewTask[]) {
+    const made = store.addDaily(items, day, daily)
+    added(items, made)
+    const date = items.length === 1 ? suggestDay(items[0]!.text, today) : null
+    setSuggestion(date && date !== day ? { id: made.ids[0]!, date } : null)
   }
 
   // Goes to where a task is, brings it out if it's folded away, and points it out.
@@ -253,6 +357,8 @@ function Main({ uid }: { uid: string }) {
 
   const dismiss = (task: EverydayTask) => show(`Deleted “${task.text}” for this day`, store.dismissEveryday(task.id, day))
 
+  // Goes away by itself once the task is moved or deleted.
+  const suggested = suggestion && daily.find((t) => t.id === suggestion.id)
   const dayCard = (
     <DropCard list={`day:${day}`}>
       <section className="everyday" aria-label="Every day">
@@ -266,8 +372,8 @@ function Main({ uid }: { uid: string }) {
           <ul className="tasks" style={depth(everyday)}>
             {everyday.map((task) => (
               <li className="row" key={task.id} style={level(task)}>
-                <Slide onLeft={() => dismiss(task)}>
-                  <TaskText text={task.text} onSave={(text) => store.editEveryday(task.id, text)} />
+                <Slide onLeft={() => dismiss(task)} onKeyDown={rowKeys({ onDelete: () => dismiss(task) })}>
+                  <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
                   <DeleteButton label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
                 </Slide>
               </li>
@@ -285,14 +391,32 @@ function Main({ uid }: { uid: string }) {
           list={`day:${day}`}
           tasks={daily}
           addLabel="Add a task"
-          onAdd={(items) => added(items, store.addDaily(items, day, daily))}
+          onAdd={addToDay}
           onFold={(task, folded) => store.setFolded('dailyTasks', task.id, folded)}
-          onShift={(tasks, by) => store.shiftIndent('dailyTasks', tasks, by)}
-          onReorder={(changes) => store.saveOrder('dailyTasks', changes)}
-          onEdit={store.editTask}
+          onShift={(tasks, by) => shift('dailyTasks', tasks, by)}
+          onReorder={(changes) => saveOrder('dailyTasks', changes)}
+          onEdit={edit}
           onDelete={onDelete}
           onMove={openMove}
         />
+        {suggestion && suggested && (
+          <div className="suggest" role="group" aria-label="Move to another day?">
+            <p>
+              Move “<span>{suggested.text}</span>” to another day?
+            </p>
+            <div className="choices">
+              <button className="button" type="button" onClick={() => move(suggested, { date: suggestion.date })}>
+                {dayLabel(suggestion.date, today)}
+              </button>
+              <button className="button quiet" type="button" onClick={() => openMove(suggested)}>
+                Another day
+              </button>
+              <button className="button quiet" type="button" onClick={() => setSuggestion(null)}>
+                Keep here
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </DropCard>
   )
@@ -304,9 +428,9 @@ function Main({ uid }: { uid: string }) {
       addLabel={addLabel}
       onAdd={(items) => added(items, store.addCollectionTasks(items, id, tasksIn(id)))}
       onFold={(task, folded) => store.setFolded('collectionTasks', task.id, folded)}
-      onShift={(tasks, by) => store.shiftIndent('collectionTasks', tasks, by)}
-      onReorder={(changes) => store.saveOrder('collectionTasks', changes)}
-      onEdit={store.editTask}
+      onShift={(tasks, by) => shift('collectionTasks', tasks, by)}
+      onReorder={(changes) => saveOrder('collectionTasks', changes)}
+      onEdit={edit}
       onDelete={onDelete}
       onMove={openMove}
     />
@@ -327,7 +451,7 @@ function Main({ uid }: { uid: string }) {
         list="cards"
         items={collections}
         label={(c) => c.name}
-        onReorder={(changes) => store.saveOrder('collections', changes)}
+        onReorder={(changes) => saveOrder('collections', changes)}
         className="collections"
       >
         {(c, handle) => (
@@ -347,13 +471,7 @@ function Main({ uid }: { uid: string }) {
         <div className="toast" key={toast.id}>
           <span>{toast.text}</span>
           {toast.undo && (
-            <button
-              type="button"
-              onClick={() => {
-                toast.undo!()
-                hide(toast.id)
-              }}
-            >
+            <button type="button" onClick={() => undo(toast.id)}>
               Undo
             </button>
           )}
@@ -472,7 +590,7 @@ function Main({ uid }: { uid: string }) {
               <>
                 <CollectionTitle
                   name={current?.name ?? 'Unfiled'}
-                  onRename={current && ((name) => store.renameCollection(current.id, name))}
+                  onRename={current && ((name) => remember(change('collections', [{ id: current.id, name }])))}
                   onDelete={current && (() => setOpen({ sheet: 'delete-collection', collection: current }))}
                 />
                 <DropCard list={`collection:${collectionId}`} label="Tasks">
@@ -501,7 +619,7 @@ function Main({ uid }: { uid: string }) {
       {open?.sheet === 'move' && (
         <MoveSheet
           task={blockOf(open.task)[0]!}
-          onShift={(by) => store.shiftIndent('date' in open.task ? 'dailyTasks' : 'collectionTasks', blockOf(open.task), by)}
+          onShift={(by) => shift('date' in open.task ? 'dailyTasks' : 'collectionTasks', blockOf(open.task), by)}
           today={today}
           collections={collections}
           onMove={(target) => move(open.task, target)}
@@ -539,29 +657,40 @@ function Main({ uid }: { uid: string }) {
       )}
       {open?.sheet === 'everyday' && (
         <Sheet title="Every day" onClose={close} wide>
-          <p className="sheet-text">Choose which days each task shows up.</p>
+          <p className="sheet-text">These come back on their own. Use the menu beside a task to change when.</p>
           <DragArea>
             <Sortable
               list="everyday"
               items={repeating}
               label={(t) => t.text}
-              onReorder={(changes) => store.saveOrder('everydayTasks', changes)}
+              onReorder={(changes) => saveOrder('everydayTasks', changes)}
               className="tasks repeating"
             >
               {(task, handle) => (
-                <div className="slide">
+                <div
+                  className="slide"
+                  onKeyDown={rowKeys({
+                    indent: task.indent,
+                    onShift: (by) => shift('everydayTasks', withNested(repeating, repeating.indexOf(task)), by),
+                    onStep: (by) => saveOrder('everydayTasks', stepOrder(repeating, repeating.indexOf(task), by)),
+                  })}
+                >
                   {handle}
                   <TaskText
                     text={task.text}
-                    onSave={(text) => store.editEveryday(task.id, text)}
-                    onShift={(by) => store.shiftIndent('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
+                    onSave={(text) => editEveryday(task, text)}
+                    onShift={(by) => shift('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
                   />
                   <IndentButtons
                     text={task.text}
                     indent={task.indent ?? 0}
-                    onShift={(by) => store.shiftIndent('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
+                    onShift={(by) => shift('everydayTasks', withNested(repeating, repeating.indexOf(task)), by)}
                   />
-                  <Weekdays task={task} />
+                  <Schedule
+                    task={task}
+                    today={today}
+                    onChange={(repeat) => remember(change('everydayTasks', [{ id: task.id, ...repeat }]))}
+                  />
                   <button
                     className="link"
                     type="button"
@@ -660,11 +789,16 @@ const SHORTCUTS = [
   ['N', 'New task'],
   ['T', 'Today'],
   ['↑ ↓', 'Previous or next task'],
-  ['Enter', 'Edit the task you’re on'],
+  ['Enter', 'Edit the task, or just start typing'],
+  ['Delete', 'Delete the task'],
+  ['⌥M', 'Move the task'],
+  ['Tab', 'Indent the task'],
+  ['Shift Tab', 'Outdent the task'],
+  ['⌥↑ ⌥↓', 'Reorder the task'],
+  ['⌘Z', 'Undo'],
   ['← →', 'Previous or next day, on Days'],
   ['/ or ⌘K', 'Search'],
-  ['Tab', 'Indent while typing'],
-  ['Shift Tab', 'Outdent while typing'],
+  ['Esc', 'Leave the task, for N, T, / and ?'],
   ['?', 'Show this list'],
 ]
 
@@ -738,28 +872,94 @@ async function saveFile(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
-function Weekdays({ task }: { task: EverydayTask }) {
+function Schedule({ task, today, onChange }: { task: EverydayTask; today: string; onChange: (repeat: Repeat) => void }) {
+  const [open, setOpen] = useState(false)
+  const every = task.every ?? 'week'
   const days = daysOf(task)
-  return (
-    <span className="weekdays" role="group" aria-label={`Days for ${task.text}`}>
-      {WEEK.map((d) => (
-        <button
-          key={d}
-          type="button"
-          title={WEEKDAYS[d]}
-          aria-label={WEEKDAYS[d]}
-          aria-pressed={days.includes(d)}
-          onClick={() => {
-            const next = toggleDay(task, d)
-            if (next !== days) store.setEverydayDays(task.id, next)
-          }}
+  const when = describeRepeat(task)
+  const monday = weekOf(today)[0]!
+  const options = (
+    <div className="schedule">
+      <select
+        aria-label={`How often: ${task.text}`}
+        value={every}
+        onChange={(e) => {
+          const next = e.target.value as Repeat['every']
+          onChange({
+            every: next,
+            ...(next === 'other-week' && !task.from ? { from: monday } : {}),
+            ...(next === 'month' && !task.monthDay ? { monthDay: parseKey(today).getDate() } : {}),
+          })
+        }}
+      >
+        <option value="week">Every week</option>
+        <option value="other-week">Every other week</option>
+        <option value="month">Every month</option>
+      </select>
+      {every === 'month' ? (
+        <select
+          aria-label={`Day of the month: ${task.text}`}
+          value={task.monthDay ?? 1}
+          onChange={(e) => onChange({ monthDay: Number(e.target.value) })}
         >
-          {WEEKDAYS[d]![0]}
-        </button>
-      ))}
-    </span>
+          {Array.from({ length: 31 }, (_, i) => (
+            <option key={i} value={i + 1}>
+              On the {i === 30 ? 'last day' : nth(i + 1)}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <span className="weekdays" role="group" aria-label={`Days for ${task.text}`}>
+          {WEEK.map((d) => (
+            <button
+              key={d}
+              type="button"
+              title={WEEKDAYS[d]}
+              aria-label={WEEKDAYS[d]}
+              aria-pressed={days.includes(d)}
+              onClick={() => {
+                const next = toggleDay(task, d)
+                if (next !== days) onChange({ days: next })
+              }}
+            >
+              {WEEKDAYS[d]![0]}
+            </button>
+          ))}
+        </span>
+      )}
+      {every === 'other-week' && (
+        <select
+          aria-label={`Starting: ${task.text}`}
+          value={weeksApart(task.from ?? monday, today) % 2 ? 'next' : 'this'}
+          onChange={(e) => onChange({ from: e.target.value === 'this' ? monday : addDays(monday, 7) })}
+        >
+          <option value="this">Starting this week</option>
+          <option value="next">Starting next week</option>
+        </select>
+      )}
+    </div>
+  )
+  return (
+    <>
+      <button
+        className="link when"
+        type="button"
+        aria-expanded={open}
+        aria-label={`When: ${task.text}`}
+        onClick={() => setOpen(!open)}
+      >
+        {when ? when[0]!.toUpperCase() + when.slice(1) : 'Every day'}
+        <Icon name="fold" />
+      </button>
+      {open && options}
+    </>
   )
 }
+
+const dayLabel = (date: string, today: string) =>
+  date <= addDays(today, 1)
+    ? dayName(date, today)
+    : parseKey(date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 
 function describeLoss(name: string, count: number) {
   if (!count) return `“${name}” is empty.`

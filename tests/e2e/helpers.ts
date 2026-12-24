@@ -16,7 +16,7 @@ export const test = base.extend<{ account: void }>({
   account: [
     async ({}, use) => {
       email = `${crypto.randomUUID()}@example.com`
-      const res = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo', {
+      const res = await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password: 'secret123' }),
@@ -84,7 +84,7 @@ export async function server(kind: string): Promise<Record<string, any>[]> {
   let token = ''
   do {
     const res = await fetch(
-      `http://127.0.0.1:8080/v1/projects/demo-poof/databases/(default)/documents/users/${uid}/${kind}?pageSize=300&pageToken=${token}`,
+      `http://127.0.0.1:8180/v1/projects/demo-poof/databases/(default)/documents/users/${uid}/${kind}?pageSize=300&pageToken=${token}`,
       { headers: { Authorization: 'Bearer owner' } },
     )
     if (!res.ok) throw new Error(await res.text())
@@ -116,7 +116,9 @@ export async function addEveryday(page: Page, ...tasks: string[]) {
   for (const t of tasks) {
     await page.getByLabel('Add an everyday task').fill(t)
     await page.keyboard.press('Enter')
-    await expect(page.locator('.repeating .text').getByText(`${t.trim()}.`, { exact: true })).toBeVisible()
+    await expect(
+      page.locator('.repeating .text').getByText(`${t.trim()[0]!.toUpperCase()}${t.trim().slice(1)}.`, { exact: true }),
+    ).toBeVisible()
   }
   await closeSheet(page)
 }
@@ -166,4 +168,8 @@ export async function openMove(scope: Scope, text: string) {
   if (await touch(pageOf(scope))) await swipe(scope.locator('.row', { has: button }).last(), 120)
   else await scope.getByRole('button', { name: `Move to: ${text}` }).click()
   await expect(pageOf(scope).getByRole('dialog', { name: 'Move to' })).toBeVisible()
+}
+
+export async function openSchedule(page: Page, task: string) {
+  await page.getByRole('button', { name: `When: ${task}` }).click()
 }

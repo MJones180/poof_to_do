@@ -1,12 +1,28 @@
-import { useEffect, useRef, useState, type RefObject, type ClipboardEvent, type PointerEvent, type ReactNode } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type ClipboardEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactNode,
+} from 'react'
 import { Sortable } from './dnd'
-import { hiddenIn, linkParts, parseList, withNested, type NewTask, type Ordered } from './logic'
+import { rowKeys } from './hooks'
+import { hiddenIn, linkParts, parseList, stepOrder, withNested, type NewTask, type Ordered } from './logic'
 import { Icon, isDoubleTap, poof } from './ui'
 
 const SWIPE = 72
 
 // On touch screens a row slides: left to delete, right to move.
-export function Slide({ onLeft, onRight, children }: { onLeft?: () => void; onRight?: () => void; children: ReactNode }) {
+export function Slide(props: {
+  onLeft?: () => void
+  onRight?: () => void
+  onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
+  children: ReactNode
+}) {
+  const { onLeft, onRight, children } = props
   const box = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null)
   const swiped = useRef(false)
@@ -54,6 +70,7 @@ export function Slide({ onLeft, onRight, children }: { onLeft?: () => void; onRi
     <div
       ref={box}
       className="slide swipes"
+      onKeyDown={props.onKeyDown}
       onPointerDown={start}
       onPointerMove={move}
       onPointerUp={() => end(false)}
@@ -191,22 +208,40 @@ export function AddForm({ label, onAdd, nested }: { label: string; onAdd: (items
 const hasMouse = () => matchMedia('(hover: hover)').matches
 
 // Links open; everything else in the task starts an edit.
-function Words({ text, tucked, focused, onEdit }: { text: string; tucked?: number; focused: boolean; onEdit: () => void }) {
+function Words({
+  text,
+  tucked,
+  focused,
+  onEdit,
+}: {
+  text: string
+  tucked?: number
+  focused: boolean
+  onEdit: (typed?: string) => void
+}) {
   const box = useRef<HTMLElement>(null)
   // Finishing an edit from the keyboard leaves you on the task, ready for the arrow keys.
   useEffect(() => {
     if (focused) box.current?.focus()
   }, [focused])
+  // On a task you've reached with the arrow keys, typing goes straight into it.
+  const type = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget || e.metaKey || e.ctrlKey || e.altKey || e.nativeEvent.isComposing) return
+    if (e.key.length !== 1 && e.key !== 'Enter') return
+    e.preventDefault()
+    if (!e.repeat) onEdit(e.key === 'Enter' ? '' : e.key)
+  }
   const parts = linkParts(text)
   if (!parts.some((p) => p.href)) {
     return (
       <button
         ref={box as RefObject<HTMLButtonElement>}
         className="text"
+        onKeyDown={type}
         type="button"
         title="Edit"
         data-tucked={tucked || undefined}
-        onClick={onEdit}
+        onClick={() => onEdit()}
       >
         {text}
       </button>
@@ -219,8 +254,8 @@ function Words({ text, tucked, focused, onEdit }: { text: string; tucked?: numbe
       title="Edit"
       tabIndex={-1}
       data-tucked={tucked || undefined}
-      onClick={onEdit}
-      onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && (e.preventDefault(), onEdit())}
+      onClick={() => onEdit()}
+      onKeyDown={type}
     >
       {parts.map((p, i) =>
         p.href ? (
@@ -247,8 +282,16 @@ export function TaskText(props: {
   const { text, onSave, onShift } = props
   const [draft, setDraft] = useState<string | null>(null)
   const [stay, setStay] = useState(false)
+  const caret = useRef(0)
+  // Editing starts just before the closing period, so more words fit into the sentence.
+  function start(typed = '') {
+    const at = /[^.]\.$/.test(text) ? text.length - 1 : text.length
+    caret.current = at + typed.length
+    setStay(false)
+    setDraft(text.slice(0, at) + typed + text.slice(at))
+  }
   if (draft === null) {
-    return <Words text={text} tucked={props.tucked} focused={stay} onEdit={() => (setStay(false), setDraft(text))} />
+    return <Words text={text} tucked={props.tucked} focused={stay} onEdit={start} />
   }
   function save() {
     const next = draft!.trim()
@@ -263,7 +306,7 @@ export function TaskText(props: {
         value={draft}
         enterKeyHint="done"
         autoFocus
-        onFocus={(e) => e.target.setSelectionRange(text.length, text.length)}
+        onFocus={(e) => e.target.setSelectionRange(caret.current, caret.current)}
         onBlur={save}
         onChange={(e) => {
           const value = e.target.value.replace(/\s*\n\s*/g, ' ')
@@ -274,7 +317,11 @@ export function TaskText(props: {
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
           const { selectionStart, selectionEnd } = e.currentTarget
-          if (e.key === 'Enter') {
+          if (e.key === '.' && selectionStart === selectionEnd && draft.slice(selectionStart) === '.') {
+            // Typing the period that's already there steps over it.
+            e.preventDefault()
+            e.currentTarget.setSelectionRange(draft.length, draft.length)
+          } else if (e.key === 'Enter') {
             e.preventDefault()
             setStay(hasMouse())
             save()
@@ -339,7 +386,17 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
           const tucked = nested.filter((t) => hidden.has(t.id) && task.folded?.includes(t.id))
           const shift = (by: 1 | -1) => props.onShift(block, by)
           return (
-            <Slide onLeft={() => props.onDelete(task)} onRight={() => props.onMove(task)}>
+            <Slide
+              onLeft={() => props.onDelete(task)}
+              onRight={() => props.onMove(task)}
+              onKeyDown={rowKeys({
+                indent: task.indent,
+                onDelete: () => props.onDelete(task),
+                onShift: shift,
+                onStep: (by) => props.onReorder(stepOrder(tasks, tasks.indexOf(block[0]!), by)),
+                onMove: () => props.onMove(task),
+              })}
+            >
               {handle}
               {nested.length > 0 && (
                 <button

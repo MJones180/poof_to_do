@@ -7,11 +7,11 @@
     "dev": "vite --mode emulator",
     "emulators": "firebase emulators:start --project demo-poof --only auth,firestore",
     "build": "tsc --noEmit && vite build",
-    "build:emulator": "vite build --mode emulator --outDir dist-emulator",
+    "build:emulator": "VITE_AUTH_PORT=9199 VITE_FIRESTORE_PORT=8180 vite build --mode emulator --outDir dist-emulator",
     "test": "vitest run tests/logic.test.ts",
     "icons": "node scripts/icons.mjs",
     "deploy": "npm test && npm run build && firebase deploy --only hosting,firestore",
-    "test:all": "npm test && npm run build:emulator && firebase emulators:exec --project demo-poof --only auth,firestore \"sh scripts/check.sh\""
+    "test:all": "npm test && npm run build:emulator && firebase emulators:exec --config firebase.test.json --project demo-poof --only auth,firestore \"sh scripts/check.sh\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

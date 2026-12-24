@@ -3,6 +3,7 @@ import {
   clearIndexedDbPersistence,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   onSnapshot,
   setDoc,
@@ -17,7 +18,7 @@ import { auth, db } from './firebase'
 import {
   between,
   nextOrder,
-  withPeriod,
+  tidy,
   type Collection,
   type CollectionTask,
   type DailyTask,
@@ -47,7 +48,7 @@ const ref = (kind: Kind, id: string) => doc(col(kind), id)
 // matters if the task was deleted elsewhere and the move brought it back.
 function read(id: string, { movedText, ...fields }: DocumentData) {
   const text = fields.text ?? movedText
-  return { ...fields, id, ...(text === undefined ? {} : { text: withPeriod(text) }) }
+  return { ...fields, id, ...(text === undefined ? {} : { text: tidy(text) }) }
 }
 
 export function useData(uid: string) {
@@ -120,28 +121,24 @@ function send(write: Promise<void>) {
   watchPending()
 }
 
-// Adds tasks after everything in the list, and returns a function that takes them back out.
+// Adds tasks after everything in the list. Returns their IDs, and a function that takes them back out.
 function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items: NewTask[], place: object, list: Ordered[]) {
   const order = nextOrder(list)
   const refs = items.map(() => doc(col(kind)))
   for (let i = 0; i < items.length; i += 400) {
     const batch = writeBatch(db)
     items.slice(i, i + 400).forEach(({ text, indent }, j) => {
-      batch.set(refs[i + j]!, { text: withPeriod(text), indent, ...place, order: order + i + j })
+      batch.set(refs[i + j]!, { text: tidy(text), indent, ...place, order: order + i + j })
     })
     send(batch.commit())
   }
-  return () => refs.forEach((r) => send(deleteDoc(r)))
+  return { ids: refs.map((r) => r.id), undo: () => refs.forEach((r) => send(deleteDoc(r))) }
 }
 
 export const addDaily = (items: NewTask[], date: string, list: Ordered[]) => addAll('dailyTasks', items, { date }, list)
 export const addEveryday = (items: NewTask[], list: Ordered[]) => addAll('everydayTasks', items, {}, list)
 export const addCollectionTasks = (items: NewTask[], collectionId: string, list: Ordered[]) =>
   addAll('collectionTasks', items, { collectionId }, list)
-
-export function setEverydayDays(id: string, days: number[]) {
-  send(updateDoc(ref('everydayTasks', id), { days }))
-}
 
 export function addCollections(names: string[], list: Ordered[]) {
   const order = nextOrder(list)
@@ -153,15 +150,17 @@ export function setFolded(kind: 'dailyTasks' | 'collectionTasks', id: string, fo
   send(updateDoc(ref(kind, id), { folded }))
 }
 
-export function renameCollection(id: string, name: string) {
-  send(updateDoc(ref('collections', id), { name }))
-}
-
-export function saveOrder(kind: OrderedKind, changes: Ordered[]) {
-  if (!changes.length) return
-  const batch = writeBatch(db)
-  changes.forEach(({ id, order }) => batch.update(ref(kind, id), { order }))
-  send(batch.commit())
+// Changes only the fields given, so edits made to the rest elsewhere are kept.
+export type Patch = { id: string } & Record<string, unknown>
+export function patch(kind: OrderedKind, patches: Patch[]) {
+  for (let i = 0; i < patches.length; i += 400) {
+    const batch = writeBatch(db)
+    for (const { id, ...fields } of patches.slice(i, i + 400)) {
+      const values = Object.entries(fields).map(([k, v]) => [k, v === undefined ? deleteField() : v])
+      batch.update(ref(kind, id), Object.fromEntries(values))
+    }
+    send(batch.commit())
+  }
 }
 
 export type Target = { date: string } | { collectionId: string }
@@ -207,11 +206,28 @@ export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target,
   }
 }
 
+// Undoes a move: puts tasks back where they were, keeping any words changed since.
+export function putBack(before: (DailyTask | CollectionTask)[], now: Map<string, DailyTask | CollectionTask>) {
+  for (let i = 0; i < before.length; i += 200) {
+    const batch = writeBatch(db)
+    for (const { id, ...fields } of before.slice(i, i + 200)) {
+      const current = now.get(id)!
+      const [to, other] =
+        'date' in fields ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
+      const { text: _, folded: __, ...spot } = fields
+      if ('date' in current === 'date' in fields) batch.set(ref(to, id), { ...spot, movedText: current.text }, { merge: true })
+      else batch.set(ref(to, id), { ...spot, text: current.text, ...(current.folded ? { folded: current.folded } : {}) })
+      batch.delete(ref(other, id))
+    }
+    send(batch.commit())
+  }
+}
+
 // Changes only the words, so it can't undo a move or reorder made elsewhere.
 export function editTask(task: DailyTask | CollectionTask, text: string) {
   const [here, there] =
     'date' in task ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
-  const change = { text: withPeriod(text) }
+  const change = { text: tidy(text) }
   send(
     updateDoc(ref(here, task.id), change).catch((error) => {
       // Moved on another device in the meantime: follow it there.
@@ -219,18 +235,6 @@ export function editTask(task: DailyTask | CollectionTask, text: string) {
       return updateDoc(ref(there, task.id), change)
     }),
   )
-}
-
-export function editEveryday(id: string, text: string) {
-  send(updateDoc(ref('everydayTasks', id), { text: withPeriod(text) }))
-}
-
-// Shifts a task and what's nested under it one level in or out.
-export function shiftIndent(kind: OrderedKind, tasks: Ordered[], by: 1 | -1) {
-  if (!tasks.length || (tasks[0]!.indent ?? 0) + by < 0) return
-  const batch = writeBatch(db)
-  tasks.forEach((t) => batch.update(ref(kind, t.id), { indent: (t.indent ?? 0) + by }))
-  send(batch.commit())
 }
 
 // Deletes return a function that undoes them.

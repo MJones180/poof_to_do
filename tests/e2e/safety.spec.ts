@@ -21,6 +21,7 @@ import {
   uid,
   del,
   openMove,
+  openSchedule,
 } from './helpers'
 
 const offline = (page: Page, value: boolean) => page.context().setOffline(value)
@@ -46,13 +47,13 @@ test('a double tap deletes only one task, and each deletion has its own Undo', a
   const box = (await page.getByRole('button', { name: 'Delete: one' }).boundingBox())!
   await page.mouse.dblclick(box.x + 22, box.y + 22, { delay: 20 })
   await page.waitForTimeout(300)
-  await expect(texts(page)).toHaveText(['two.', 'three.', 'four.'])
+  await expect(texts(page)).toHaveText(['Two.', 'Three.', 'Four.'])
   await del(page, 'three')
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(2)
   await page.getByRole('button', { name: 'Undo' }).first().click()
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(texts(page)).toHaveText(['one.', 'two.', 'three.', 'four.'])
-  await expect.poll(names).toEqual(['four', 'one', 'three', 'two'])
+  await expect(texts(page)).toHaveText(['One.', 'Two.', 'Three.', 'Four.'])
+  await expect.poll(names).toEqual(['Four', 'One', 'Three', 'Two'])
 })
 
 for (const first of ['a', 'b'] as const) {
@@ -81,7 +82,7 @@ for (const first of ['a', 'b'] as const) {
     await expect(early.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
     await offline(late, false)
     await expect(late.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
-    const want = ['both-move', 'bystander', 'day-or-list', 'delete-vs-move', 'new-a', 'new-b', 'reordered']
+    const want = ['Both-move', 'Bystander', 'Day-or-list', 'Delete-vs-move', 'New-a', 'New-b', 'Reordered']
     await expect.poll(names).toEqual(want)
     for (const p of [a, b]) await expect(texts(p)).toHaveCount(4)
     expect(await texts(a).allTextContents()).toEqual(await texts(b).allTextContents())
@@ -95,7 +96,7 @@ test('offline edits and moves of the same task both survive', async ({ browser, 
   await expect(texts(b)).toHaveCount(3)
   await synced(a)
   await Promise.all([offline(a, true), offline(b, true)])
-  for (const t of ['stay-kind', 'change-kind']) {
+  for (const t of ['Stay-kind', 'Change-kind']) {
     await texts(a)
       .getByText(`${t}.`, { exact: true })
       .or(a.getByRole('button', { name: `${t}.`, exact: true }))
@@ -113,8 +114,8 @@ test('offline edits and moves of the same task both survive', async ({ browser, 
   await offline(a, false)
   await expect(a.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
   // a's delete reached the server last, so it wins; the edits are kept wherever the tasks went.
-  await expect.poll(names).toEqual(['change-kind edited', 'stay-kind edited'])
-  expect((await server('collectionTasks')).map((t) => t.text)).toEqual(['change-kind edited.'])
+  await expect.poll(names).toEqual(['Change-kind edited', 'Stay-kind edited'])
+  expect((await server('collectionTasks')).map((t) => t.text)).toEqual(['Change-kind edited.'])
   await expect(texts(b)).toHaveCount(0)
 })
 
@@ -129,7 +130,7 @@ test('a move brings back a task deleted elsewhere, words included', async ({ bro
   await offline(b, false)
   await expect(b.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
   await openTomorrow(a)
-  await expect(texts(a)).toHaveText(['keep me.'])
+  await expect(texts(a)).toHaveText(['Keep me.'])
 })
 
 test('a task added offline to a collection deleted elsewhere is kept under Unfiled', async ({ browser, contextOptions }) => {
@@ -147,15 +148,15 @@ test('a task added offline to a collection deleted elsewhere is kept under Unfil
   await a.getByRole('button', { name: 'Delete collection' }).click()
   await offline(b, false)
   await a.getByRole('link', { name: /Unfiled/ }).click({ timeout: 25_000 })
-  await expect(texts(a)).toHaveText(['late addition.'])
+  await expect(texts(a)).toHaveText(['Late addition.'])
   await moveTo(a, 'late addition', 'Safe')
   await expect.poll(async () => (await server('collections')).map((c) => c.name)).toEqual(['Safe'])
-  expect(await names()).toEqual(['late addition'])
+  expect(await names()).toEqual(['Late addition'])
 })
 
 test('fast typing, two tabs and signing out offline lose nothing', async ({ page, browserName }) => {
   await signIn(page)
-  const many = Array.from({ length: 40 }, (_, i) => `task ${String(i).padStart(2, '0')}.`)
+  const many = Array.from({ length: 40 }, (_, i) => `Task ${String(i).padStart(2, '0')}.`)
   await add(page, ...many)
   await expect(texts(page)).toHaveText(many)
   const tab = await page.context().newPage()
@@ -192,8 +193,8 @@ test('day changes and idle devices write nothing to tasks', async ({ browser, co
   const before = await all()
   for (const days of [1, 2, 9, 40, 400]) {
     await Promise.all([jump(a, inDays(days)), jump(b, inDays(days))])
-    await expect(texts(a)).toHaveText(['one.', 'three.'])
-    await expect(texts(b)).toHaveText(['one.', 'three.'])
+    await expect(texts(a)).toHaveText(['One.', 'Three.'])
+    await expect(texts(b)).toHaveText(['One.', 'Three.'])
   }
   await a.waitForTimeout(500)
   expect(await all()).toBe(before)
@@ -287,7 +288,7 @@ for (let n = 1; n <= SEEDS; n++) {
       await visit(page, rand(4))
       const shown = await texts(page).allTextContents()
       if (roll < 50 || !shown.length) {
-        const text = `t${added.length}.`
+        const text = `T${added.length}.`
         await daily(page)
           .getByLabel('Add a task')
           .fill(' '.repeat(rand(4)) + text)
@@ -328,6 +329,11 @@ for (let n = 1; n <= SEEDS; n++) {
           const count = Number(/Moved (\d+) tasks/.exec(said ?? '')?.[1] ?? 1)
           if (count > shown.length - left.length) for (const t of added) movedBy.set(t, (movedBy.get(t) ?? new Set()).add(who))
           log.push(`${who} moved ${text} to ${to}`)
+          if (rand(3) === 0) {
+            await page.locator('.toast', { hasText: 'Moved' }).getByRole('button', { name: 'Undo' }).click()
+            await expect(texts(page).getByText(text, { exact: true })).toBeVisible()
+            log.push(`${who} undid that move`)
+          }
         }
       } else if (roll < 89) {
         const way = rand(3) ? 'Indent' : 'Outdent'
@@ -347,10 +353,11 @@ for (let n = 1; n <= SEEDS; n++) {
         await page.evaluate(() => {
           location.hash = '#/'
         })
-        await press(page, 'Delete for this day: water.')
+        await press(page, 'Delete for this day: Water.')
         log.push(`${who} dismissed water`)
         await editEveryday(page)
         const weekday = ['Monday', 'Thursday', 'Sunday'][rand(3)]!
+        await openSchedule(page, 'stretch')
         await page.getByRole('group', { name: 'Days for stretch' }).getByRole('button', { name: weekday }).click()
         await page
           .getByRole('button', { name: `${rand(3) ? 'Indent' : 'Outdent'}: stretch` })
@@ -398,7 +405,7 @@ for (let n = 1; n <= SEEDS; n++) {
           .filter((k) => !['movedText', 'folded'].includes(k))
           .sort(),
       ).toEqual(['id', 'indent', 'order', 'text', 'date' in t ? 'date' : 'collectionId'].sort())
-    expect((await server('everydayTasks')).map((t) => t.text).sort()).toEqual(['stretch.', 'water.'])
+    expect((await server('everydayTasks')).map((t) => t.text).sort()).toEqual(['Stretch.', 'Water.'])
     expect((await server('collections')).map((t) => t.name).sort()).toEqual(['Books', 'Ideas'])
 
     // Every device shows exactly what the server holds.
