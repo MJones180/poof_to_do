@@ -829,7 +829,7 @@ test('a daily task can run between two dates', async ({ page }) => {
   }
   await pick('Last', 'Friday, December 25')
   await pick('First', 'Monday, December 28') // later than the end, so the end follows
-  await expect(when).toHaveText('Every day, Dec 28 to Dec 28')
+  await expect(when).toHaveText('Dec 28 only')
   await page.getByRole('button', { name: 'Last day: Antibiotics.' }).click()
   await expect(page.getByRole('button', { name: 'Sunday, December 27', exact: true })).toBeDisabled()
   await page.waitForTimeout(300)

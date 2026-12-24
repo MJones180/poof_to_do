@@ -135,7 +135,7 @@ export function AddForm(props: {
     if (!/\S\s*\n\s*\S/.test(pasted)) return
     e.preventDefault()
     const { selectionStart, selectionEnd } = e.currentTarget
-    const items = parseList(pasted)
+    const items = parseList(pasted).filter((t) => hasWords(t.text))
     const typed = text.slice(0, selectionStart ?? 0) + text.slice(selectionEnd ?? 0)
     if (typed.trim()) items.unshift({ text: typed.trim(), indent: 0 })
     onAdd(items.map((t) => ({ ...t, indent: t.indent + indent })))
@@ -148,7 +148,7 @@ export function AddForm(props: {
       className={props.icon ? 'add add-new' : 'add'}
       onSubmit={(e) => {
         e.preventDefault()
-        if (text.trim()) {
+        if (hasWords(text)) {
           onAdd([{ text: text.trim(), indent }])
           setText('')
           setIndent(0)
@@ -176,7 +176,8 @@ export function AddForm(props: {
             e.preventDefault()
             setIndent(indent + (e.shiftKey ? -1 : 1))
           }
-          if (e.key !== 'Backspace' || !indent || selectionStart || selectionEnd) return
+          // Holding the key down clears the words, and stops there.
+          if (e.key !== 'Backspace' || e.repeat || !indent || selectionStart || selectionEnd) return
           e.preventDefault()
           setIndent(indent - 1)
         }}
@@ -211,7 +212,7 @@ export function AddForm(props: {
           </button>
         </>
       )}
-      <button className="button" type="submit" hidden={!text.trim()} onPointerDown={keepFocus}>
+      <button className="button" type="submit" hidden={!hasWords(text)} onPointerDown={keepFocus}>
         Add
       </button>
     </form>
@@ -356,7 +357,7 @@ export function TaskText(props: {
         onChange={(e) => {
           const value = e.target.value.replace(/\s*\n\s*/g, ' ')
           const rest = value.trimStart()
-          if (value !== rest && draft) onShift?.(1)
+          if (value !== rest && rest === draft) onShift?.(1)
           if (live.current) live.current.text = rest
           setDraft(rest)
         }}
@@ -380,7 +381,7 @@ export function TaskText(props: {
             setStay(hasMouse())
             live.current = null
             setDraft(null)
-          } else if (e.key === 'Backspace' && !selectionStart && !selectionEnd) {
+          } else if (e.key === 'Backspace' && !e.repeat && !selectionStart && !selectionEnd) {
             onShift?.(-1)
           }
         }}

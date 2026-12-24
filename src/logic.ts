@@ -105,6 +105,7 @@ export function describeRepeat(task: Repeat): string {
   const days = describeDays(daysOf(task))
   if (!start || !end) return days
   const years = start.slice(0, 4) !== end.slice(0, 4)
+  if (start === end && occursOn(task, start)) return `${shortDate(start, false)} only`
   return `${days}, ${shortDate(start, years)} to ${shortDate(end, years)}`
 }
 

@@ -42,6 +42,8 @@ export function Sheet({
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
+  // Selecting text and letting go outside isn't a click outside.
+  const outside = useRef(false)
   useEffect(() => {
     if (!ref.current!.open) ref.current!.showModal()
     // Otherwise the popup itself, so no button looks picked before you've chosen one.
@@ -54,7 +56,10 @@ export function Sheet({
       className={wide ? 'sheet wide' : 'sheet'}
       aria-label={title}
       onClose={onClose}
-      onClick={(e) => e.target === e.currentTarget && ref.current!.close()}
+      onPointerDown={(e) => {
+        outside.current = e.target === e.currentTarget
+      }}
+      onClick={(e) => outside.current && e.target === e.currentTarget && ref.current!.close()}
     >
       <div className="sheet-body">
         <div className="sheet-head">
@@ -93,7 +98,7 @@ export function Calendar(props: { today: string; min?: string; selected?: string
         </button>
       </div>
       <div className="calendar-grid">
-        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => (
+        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => (
           <span key={i} aria-hidden="true">
             {d}
           </span>
@@ -104,7 +109,7 @@ export function Calendar(props: { today: string; min?: string; selected?: string
             <button
               key={day}
               type="button"
-              style={i === 0 ? { gridColumnStart: first.getDay() + 1 } : undefined}
+              style={i === 0 ? { gridColumnStart: ((first.getDay() + 6) % 7) + 1 } : undefined}
               className={day === today ? 'is-today' : undefined}
               aria-pressed={day === selected}
               aria-label={parseKey(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}

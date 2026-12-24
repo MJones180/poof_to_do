@@ -53,12 +53,13 @@ const locked = <T extends object>(fields: T): T =>
 
 // movedText is a spare copy of the words, written by a move (see moveTasks). It only
 // matters if the task was deleted elsewhere and the move brought it back.
-// Null means the words can't be unlocked. Such an item is left out, never written over.
-function read(id: string, { movedText, ...fields }: DocumentData) {
+// Null means the words are missing or can't be unlocked. Such an item is left out, never written over.
+function read(kind: Kind, id: string, { movedText, ...fields }: DocumentData) {
   const text = fields.text ?? movedText
   const words = text === undefined ? {} : { text: unseal(text) }
   const name = fields.name === undefined ? {} : { name: unseal(fields.name) }
   if (words.text === null || name.name === null) return null
+  if (kind !== 'everydayDismissals' && (kind === 'collections' ? name.name : words.text) === undefined) return null
   return {
     ...fields,
     id,
@@ -92,7 +93,7 @@ export function useData(uid: string) {
             if (kind === 'collections' && !snap.metadata.fromCache) setReached(true)
             if (!first && !snap.docChanges().length) return
             first = false
-            const docs = snap.docs.map((d) => read(d.id, d.data()))
+            const docs = snap.docs.map((d) => read(kind, d.id, d.data()))
             const good = docs.filter((d) => d !== null)
             // Daily tasks are a flat list. Older ones may still have an indent saved.
             if (kind === 'everydayTasks') good.forEach((d) => delete (d as Ordered).indent)
@@ -174,7 +175,10 @@ function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items:
     })
     send(batch.commit())
   }
-  return { ids: refs.map((r) => r.id), undo: () => refs.forEach((r) => send(deleteDoc(r))) }
+  return {
+    ids: refs.map((r) => r.id),
+    undo: (keep: (id: string) => boolean) => refs.forEach((r) => keep(r.id) || send(deleteDoc(r))),
+  }
 }
 
 export const addDaily = (items: NewTask[], date: string, list: Ordered[]) => addAll('dailyTasks', items, { date }, list)

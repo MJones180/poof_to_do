@@ -343,12 +343,22 @@ function Main({ uid }: { uid: string }) {
   }
 
   // Pasting a whole list can be undone in one tap.
-  const added = (items: NewTask[], { undo }: { undo: () => void }) => {
-    if (items.length > 1) show(`Added ${items.length} tasks`, undo)
+  // Anything reworded or moved since then stays.
+  const added = (items: NewTask[], { ids, undo }: ReturnType<typeof store.addDaily>, place: object = {}) => {
+    if (items.length < 2) return
+    const same = (id: string) => {
+      const now = findTask(id) ?? latest.current.everydayTasks.find((t) => t.id === id)
+      const then = { text: tidy(items[ids.indexOf(id)]!.text), ...place }
+      return !!now && Object.entries(then).every(([k, v]) => (now as store.Patch)[k] === v)
+    }
+    show(`Added ${items.length} tasks`, () => {
+      if (!ids.some(same)) return false
+      undo((id) => !same(id))
+    })
   }
   function addToDay(items: NewTask[]) {
     const made = store.addDaily(items, day, daily)
-    added(items, made)
+    added(items, made, { date: day })
     const date = items.length === 1 ? suggestDay(items[0]!.text, today) : null
     setSuggestion(date && date !== day ? { id: made.ids[0]!, date } : null)
   }
@@ -358,9 +368,9 @@ function Main({ uid }: { uid: string }) {
     close()
     if ('date' in task) goDay(task.date)
     else if ('collectionId' in task) go(`collections/${byCollection.has(task.collectionId) ? task.collectionId : UNFILED}`)
-    else return setOpen({ sheet: 'everyday' })
-    const kind = 'date' in task ? 'dailyTasks' : 'collectionTasks'
-    for (const t of data[kind]) if (t.folded?.includes(task.id)) store.setFolded(kind, t.id, [])
+    else setOpen({ sheet: 'everyday' })
+    for (const kind of ['dailyTasks', 'collectionTasks'] as const)
+      for (const t of data[kind]) if (t.folded?.includes(task.id)) store.setFolded(kind, t.id, [])
     setTimeout(() => {
       const row = document.querySelector(`[data-id="${task.id}"]`)
       row?.scrollIntoView({ block: 'center' })
@@ -457,7 +467,7 @@ function Main({ uid }: { uid: string }) {
       place={id}
       tasks={tasksIn(id)}
       addLabel={addLabel}
-      onAdd={(items) => added(items, store.addCollectionTasks(items, id, tasksIn(id)))}
+      onAdd={(items) => added(items, store.addCollectionTasks(items, id, tasksIn(id)), { collectionId: id })}
       onFold={(task, folded) => store.setFolded('collectionTasks', task.id, folded)}
       onShift={(tasks, by) => shift('collectionTasks', tasks, by)}
       onReorder={(changes) => saveOrder('collectionTasks', changes)}
@@ -498,7 +508,8 @@ function Main({ uid }: { uid: string }) {
   // Shown inside the everyday popup while it's open, since nothing behind a popup can be clicked.
   const toastArea = (
     <div className="toast-area" role="status">
-      {toasts.map((toast) => (
+      {/* Only the newest few, so clearing a long list doesn't cover it. Using one brings back the one before. */}
+      {toasts.slice(-3).map((toast) => (
         <div className="toast" key={toast.id}>
           <span>{toast.text}</span>
           {toast.undo && (
@@ -922,6 +933,7 @@ function Search(props: { data: store.Data; collections: Collection[]; today: str
         ))}
       </ul>
       {words.length > 0 && !found.length && <p>No tasks match.</p>}
+      {found.length > 50 && <p>Showing the first 50. Add a word to narrow it down.</p>}
     </>
   )
 }

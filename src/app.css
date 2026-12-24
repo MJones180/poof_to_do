@@ -255,6 +255,7 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 .add-new { gap: 10px; padding-left: 20px; border: 2px dashed color-mix(in srgb, var(--link) 35%, transparent); background: none; color: var(--link); transition: background-color .2s, border-color .2s; }
 .add-new input { font: 700 17px/1.4 var(--heading); }
 .add-new:hover, .add-new:focus-within { border-color: transparent; background: var(--surface); }
+.title:has(.rename) { align-items: center; }
 .rename {
   flex: 1 1 260px;
   height: 1.4em;
@@ -280,9 +281,14 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
   .collections > .row:hover > .grip { opacity: .45; }
   .tasks .row:hover .grip, .grip:focus-visible, .collections > .row > .grip:hover { opacity: 1; }
   .round:not(:disabled):hover { background: var(--hover); color: var(--on-hover); }
-    nav a:hover { background: var(--surface); }
+  nav a:hover { background: var(--surface); }
   .week-days button:not(:disabled):hover { background: var(--hover); color: var(--on-hover); }
   .weekdays button:hover { box-shadow: inset 0 0 0 2px var(--link); }
+}
+
+/* iPhones zoom the page in on anything smaller. */
+@media (hover: none) {
+  .schedule select { font-size: 16px; }
 }
 
 /* On touch screens swiping replaces them. They stay available to VoiceOver. */

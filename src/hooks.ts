@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { dateKey } from './logic'
+import { dateKey, parseKey } from './logic'
 
 // Local date, refreshed at midnight and whenever the app comes back into view.
 export function useToday(): string {
@@ -50,7 +50,8 @@ export type Route =
 function parse(hash: string): Route {
   const [, page, value] = hash.split('/')
   if (page === 'collections') return value ? { page: 'collection', id: value } : { page: 'collections' }
-  if (page === 'day') return { page, date: /^\d{4}-\d\d-\d\d$/.test(value ?? '') ? value! : null }
+  // Only real dates: February 31 would open one day and save to another.
+  if (page === 'day') return { page, date: value && dateKey(parseKey(value)) === value ? value : null }
   return { page: 'home' }
 }
 
@@ -157,6 +158,7 @@ export function useTaskArrows() {
       const by = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
       if (!by || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
       const target = e.target as HTMLElement
+      if (target instanceof HTMLSelectElement) return
       const inTask = target.closest('.slide')?.querySelector<HTMLElement>('.text')
       const here = inTask ?? target.closest<HTMLElement>('.add input, .found button')
       if (target.closest('.grip') || (!here && target.closest('input, textarea'))) return

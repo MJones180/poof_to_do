@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { Component, StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import './theme.css'
@@ -34,8 +34,28 @@ if (worker?.controller) {
   })
 }
 
+// If something unexpected breaks the page, say so instead of going blank.
+class Guard extends Component<{ children: ReactNode }, { broken: boolean }> {
+  state = { broken: false }
+  static getDerivedStateFromError = () => ({ broken: true })
+  render() {
+    if (!this.state.broken) return this.props.children
+    return (
+      <main className="signin">
+        <h1>Something went wrong</h1>
+        <p>Your tasks are safe. Reloading usually fixes this.</p>
+        <button className="button" type="button" onClick={() => location.reload()}>
+          Reload
+        </button>
+      </main>
+    )
+  }
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <Guard>
+      <App />
+    </Guard>
   </StrictMode>,
 )
