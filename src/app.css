@@ -100,6 +100,8 @@ main, .page { animation: arrive .4s var(--ease); }
 .everyday .tasks .row { min-height: 46px; margin-inline: 0 -10px; }
 /* Lines the words up with the tasks below, which have a drag handle. */
 .everyday .text { margin-left: 20px; }
+.finished { margin: 0; padding: 8px 20px 20px 30px; color: var(--link); }
+.everyday .finished { padding: 8px 20px 10px; }
 
 
 /* Monday to Sunday */
@@ -161,11 +163,11 @@ main, .page { animation: arrive .4s var(--ease); }
 [data-ready] { background: var(--accent); }
 [data-ready]::after { color: var(--on-accent); }
 
-/* Sits right beside the words. */
-.slide:has(> .fold) > .text:not(.editing) { flex: 0 1 auto; }
-.fold { flex: none; margin: 0 auto 0 6px; display: flex; align-items: center; gap: 2px; height: 36px; padding: 0 8px; border: 0; border-radius: 18px; background: none; color: var(--link); font: 700 15px/1 var(--heading); }
+/* Sits just before the words. Once a list has one, every row leaves room so the levels line up. */
+.tasks:has(.fold) .slide:not(:has(> .fold)) > .text { margin-left: 28px; }
+.fold { flex: none; display: grid; place-items: center; width: 28px; height: 36px; margin-left: -4px; margin-right: 4px; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--link); }
 .fold .icon { width: 18px; height: 18px; transition: transform .2s; }
-.fold[aria-expanded=false] { background: var(--tint); }
+.text[data-tucked]::after { content: attr(data-tucked) / ""; display: inline-block; margin-left: 10px; padding: 4px 9px; border-radius: 12px; background: var(--tint); color: var(--link); font: 700 14px/1 var(--heading); }
 .fold[aria-expanded=false] .icon { transform: rotate(-90deg); }
 .text a { text-decoration: underline; text-underline-offset: 3px; }
 .tasks:not(:empty) { margin-bottom: 16px; }

@@ -188,17 +188,17 @@ export function AddForm({ label, onAdd, nested }: { label: string; onAdd: (items
 }
 
 // Links open; everything else in the task starts an edit.
-function Words({ text, onEdit }: { text: string; onEdit: () => void }) {
+function Words({ text, tucked, onEdit }: { text: string; tucked?: number; onEdit: () => void }) {
   const parts = linkParts(text)
   if (!parts.some((p) => p.href)) {
     return (
-      <button className="text" type="button" title="Edit" onClick={onEdit}>
+      <button className="text" type="button" title="Edit" data-tucked={tucked || undefined} onClick={onEdit}>
         {text}
       </button>
     )
   }
   return (
-    <span className="text" title="Edit" onClick={onEdit}>
+    <span className="text" title="Edit" data-tucked={tucked || undefined} onClick={onEdit}>
       {parts.map((p, i) =>
         p.href ? (
           <a key={i} href={p.href} target="_blank" rel="noreferrer" title={p.href} onClick={(e) => e.stopPropagation()}>
@@ -215,11 +215,16 @@ function Words({ text, onEdit }: { text: string; onEdit: () => void }) {
 }
 
 // Click the words to change them. Enter or clicking away saves, Escape cancels.
-export function TaskText(props: { text: string; onSave: (text: string) => void; onShift?: (by: 1 | -1) => void }) {
+export function TaskText(props: {
+  text: string
+  onSave: (text: string) => void
+  onShift?: (by: 1 | -1) => void
+  tucked?: number
+}) {
   const { text, onSave, onShift } = props
   const [draft, setDraft] = useState<string | null>(null)
   if (draft === null) {
-    return <Words text={text} onEdit={() => setDraft(text)} />
+    return <Words text={text} tucked={props.tucked} onEdit={() => setDraft(text)} />
   }
   function save() {
     const next = draft!.trim()
@@ -310,7 +315,6 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
           return (
             <Slide onLeft={() => props.onDelete(task)} onRight={() => props.onMove(task)}>
               {handle}
-              <TaskText text={task.text} onSave={(text) => props.onEdit(task, text)} onShift={shift} />
               {nested.length > 0 && (
                 <button
                   className="fold"
@@ -319,10 +323,10 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
                   aria-label={`${tucked.length ? 'Show' : 'Hide'} nested: ${task.text}`}
                   onClick={() => props.onFold(task, tucked.length ? [] : nested.map((t) => t.id))}
                 >
-                  {tucked.length > 0 && <b>{tucked.length}</b>}
                   <Icon name="fold" />
                 </button>
               )}
+              <TaskText text={task.text} onSave={(text) => props.onEdit(task, text)} onShift={shift} tucked={tucked.length} />
               <IndentButtons text={task.text} indent={task.indent ?? 0} onShift={shift} />
               <button
                 className="round"

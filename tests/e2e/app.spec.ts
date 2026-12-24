@@ -406,6 +406,31 @@ test('dragging onto a day box and between lists', async ({ page, isMobile }) => 
   await expect(texts(page)).toHaveText(['trip.', 'pack.'])
 })
 
+test('says when everything is finished', async ({ page }) => {
+  await signIn(page)
+  const dailyDone = page.getByText('All daily tasks finished', { exact: true })
+  const tasksDone = page.getByText('All tasks finished', { exact: true })
+  await expect(tasksDone).toBeVisible()
+  await expect(dailyDone).toHaveCount(0) // none set up yet
+  await add(page, 'one')
+  await addEveryday(page, 'water')
+  await expect(tasksDone).toHaveCount(0)
+  await expect(dailyDone).toHaveCount(0)
+  await del(page, 'water', 'Delete for this day')
+  await expect(dailyDone).toBeVisible()
+  await expect(tasksDone).toHaveCount(0)
+  await del(page, 'one')
+  await expect(tasksDone).toBeVisible()
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-finished.png` })
+  await page.getByRole('button', { name: 'Undo' }).last().click()
+  await expect(tasksDone).toHaveCount(0)
+  // Tomorrow is a fresh start: the everyday task is back, and an empty list isn't "finished".
+  await page.getByRole('link', { name: 'Days' }).click()
+  await openTomorrow(page)
+  await expect(everyday(page).locator('.text')).toHaveText(['water.'])
+  await expect(dailyDone.or(tasksDone)).toHaveCount(0)
+})
+
 test('swiping: left deletes, right moves, and short or upward swipes do nothing', async ({ page }) => {
   await signIn(page)
   await add(page, 'one', 'two')
@@ -431,8 +456,20 @@ test('swiping: left deletes, right moves, and short or upward swipes do nothing'
 test('folding hides only what was folded, and search brings it back', async ({ page }) => {
   await signIn(page)
   await add(page, 'trip', ' pack', '  socks', 'after')
+  // The arrow sits left of the words, levels line up, and the space to the right edits.
+  const arrow = (await page.getByRole('button', { name: 'Hide nested: trip' }).boundingBox())!
+  const left = async (i: number) => (await texts(page).nth(i).boundingBox())!.x
+  const words = (await texts(page).first().boundingBox())!
+  expect(arrow.x + arrow.width).toBeLessThanOrEqual(words.x)
+  expect(await left(3)).toBeCloseTo(await left(0), 0)
+  expect(await left(1)).toBeGreaterThan(await left(0))
+  expect(await left(2)).toBeGreaterThan(await left(1))
+  await page.mouse.click(words.x + words.width - 4, words.y + words.height / 2)
+  await expect(page.getByLabel('Edit task')).toHaveValue('trip.')
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Hide nested: trip' }).click()
   await expect(texts(page)).toHaveText(['trip.', 'after.'])
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-folded.png` })
   // Something new that lands under a folded task stays in view.
   await del(page, 'after')
   await add(page, ' new')

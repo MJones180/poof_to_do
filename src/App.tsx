@@ -273,8 +273,13 @@ function Main({ uid }: { uid: string }) {
             ))}
           </ul>
         )}
+        {!everyday.length && everydayFor(data.everydayTasks, [], day).length > 0 && (
+          <p className="finished">All daily tasks finished</p>
+        )}
       </section>
       <section aria-label="Tasks">
+        {/* A later day with nothing on it isn't finished, just empty. */}
+        {!daily.length && day === today && <p className="finished">All tasks finished</p>}
         <TaskList
           list={`day:${day}`}
           tasks={daily}
