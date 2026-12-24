@@ -30,8 +30,6 @@ Firebase console > **Authentication** > **Settings** > **User actions** > untick
    function people() { return ['first-uid', 'second-uid']; }
    ```
 
-   The first time, replace `REPLACE_WITH_YOUR_UID`.
-
 6. **Publish the list:**
 
    ```
