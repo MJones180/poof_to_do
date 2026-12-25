@@ -460,6 +460,68 @@ test('says when everything is finished', async ({ page }) => {
   await expect(dailyDone.or(tasksDone)).toHaveCount(0)
 })
 
+test('clearing a daily task from a later day asks first, and a day can be reset', async ({
+  browser,
+  contextOptions,
+  isMobile,
+}) => {
+  const [a, b] = await Promise.all([device(browser, contextOptions), device(browser, contextOptions)])
+  const daily = everyday(a).locator('.text')
+  const ask = a.getByRole('dialog', { name: 'Delete for this day?' })
+  const reset = a.getByRole('button', { name: 'Reset daily tasks for this day' })
+  await add(a, 'errand')
+  await addEveryday(a, 'water', 'stretch')
+  await expect(reset).toHaveCount(0)
+
+  // Today: straight away, as before. Reset brings back only the daily ones.
+  await del(a, 'water', 'Delete for this day')
+  await expect(ask).toHaveCount(0)
+  await expect(daily).toHaveText(['Stretch.'])
+  await a.waitForTimeout(500) // or it counts as a double click
+  await del(a, 'stretch', 'Delete for this day')
+  await del(a, 'errand')
+  await expect(everyday(b).getByText('All daily tasks finished')).toBeVisible()
+  await a.waitForTimeout(400)
+  await a.screenshot({ path: `test-results/shots/${test.info().project.name}-reset.png` })
+  await reset.click()
+  await expect(daily).toHaveText(['Water.', 'Stretch.'])
+  await expect(everyday(b).locator('.text')).toHaveText(['Water.', 'Stretch.'])
+  await expect(texts(a)).toHaveCount(0)
+  await expect(reset).toHaveCount(0)
+  await a.getByRole('status').getByRole('button', { name: 'Undo' }).last().click()
+  await expect(daily).toHaveCount(0)
+
+  // Tomorrow: asks, and saying no or closing changes nothing.
+  await openTomorrow(a)
+  await expect(daily).toHaveText(['Water.', 'Stretch.'])
+  await expect(reset).toHaveCount(0)
+  for (const no of ['Keep it', 'Close']) {
+    await del(a, 'water', 'Delete for this day')
+    await expect(ask).toContainText('from tomorrow only')
+    await a.waitForTimeout(400)
+    await a.screenshot({ path: `test-results/shots/${test.info().project.name}-ask.png` })
+    await ask.getByRole('button', { name: no }).click()
+    await expect(a.locator('dialog')).toHaveCount(0) // fully closed, not just hidden
+    await expect(daily).toHaveText(['Water.', 'Stretch.'])
+  }
+  if (isMobile) await del(a, 'water', 'Delete for this day')
+  else {
+    await daily.first().focus()
+    await a.keyboard.press('Delete')
+  }
+  await ask.getByRole('button', { name: 'Delete task' }).click()
+  await expect(daily).toHaveText(['Stretch.'])
+  await synced(a)
+  expect(await server('everydayTasks')).toHaveLength(2)
+
+  // Resetting tomorrow leaves today's cleared ones alone, on both devices.
+  await reset.click()
+  await expect(daily).toHaveText(['Water.', 'Stretch.'])
+  await synced(a)
+  await expect(everyday(b).locator('.text')).toHaveCount(0)
+  await expect(everyday(b).getByText('All daily tasks finished')).toBeVisible()
+})
+
 test('swiping: left deletes, right moves, and short or upward swipes do nothing', async ({ page }) => {
   await signIn(page)
   await add(page, 'one', 'two')
@@ -573,7 +635,7 @@ test('keyboard shortcuts work, but never while typing', async ({ page, isMobile 
   await page.keyboard.press('Tab')
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Enter')
-  await expect(texts(page)).toHaveText(['Not t/n?.'])
+  await expect(texts(page)).toHaveText(['Not t/n?'])
   await expect.poll(async () => (await server('dailyTasks')).map((t) => t.indent)).toEqual([1])
   await page.getByRole('link', { name: 'Days' }).click()
   await page.keyboard.press('ArrowLeft')
@@ -614,7 +676,7 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   await press('Enter')
   await page.keyboard.type('!')
   await press('Enter')
-  await on('Three!.')
+  await on('Three!')
   await press('ArrowUp', 'Enter')
   await expect(page.getByLabel('Edit task')).toHaveValue('See www.example.com.')
   await press('Escape')
@@ -623,17 +685,17 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   await page.keyboard.type(' more')
   await press('ArrowDown')
   await on('See www.example.com.')
-  await expect(texts(page)).toHaveText(['One more.', 'See www.example.com.', 'Three!.'])
+  await expect(texts(page)).toHaveText(['One more.', 'See www.example.com.', 'Three!'])
   await expect
     .poll(async () => (await server('dailyTasks')).map((t) => t.text).sort())
-    .toEqual(['One more.', 'See www.example.com.', 'Three!.'])
+    .toEqual(['One more.', 'See www.example.com.', 'Three!'])
 
   // Deleting from the keyboard keeps your place.
   await press('ArrowUp')
   await on('One more.')
   await page.getByRole('button', { name: 'Delete: one more.' }).focus()
   await press('Enter')
-  await expect(texts(page)).toHaveText(['See www.example.com.', 'Three!.'])
+  await expect(texts(page)).toHaveText(['See www.example.com.', 'Three!'])
   await press('ArrowDown')
   await on('See www.example.com.')
 

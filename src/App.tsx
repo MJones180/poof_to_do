@@ -132,6 +132,7 @@ type Open =
   | { sheet: 'pick-day' }
   | { sheet: 'everyday' }
   | { sheet: 'remove-daily'; task: EverydayTask }
+  | { sheet: 'skip-daily'; task: EverydayTask; date: string }
   | { sheet: 'search' }
   | { sheet: 'shortcuts' }
   | { sheet: 'settings' }
@@ -415,7 +416,13 @@ function Main({ uid }: { uid: string }) {
     show(`Deleted “${task.text}”`, () => (cameBack(task) ? false : restore()))
   }
 
-  const dismiss = (task: EverydayTask) => show(`Deleted “${task.text}” for this day`, store.dismissEveryday(task.id, day))
+  const skip = (task: EverydayTask, date: string) =>
+    show(`Deleted “${task.text}” for this day`, store.dismissEveryday(task.id, date))
+  // Clearing a later day is more likely a slip, so it asks first.
+  const later = day > today
+  const dismiss = (task: EverydayTask) => (later ? setOpen({ sheet: 'skip-daily', task, date: day }) : skip(task, day))
+  const scheduled = everydayFor(data.everydayTasks, [], day)
+  const cleared = data.everydayDismissals.filter((d) => d.date === day && scheduled.some((t) => t.id === d.everydayTaskId))
 
   // Goes away by itself once the task is moved or deleted.
   const suggested = suggestion && daily.find((t) => t.id === suggestion.id)
@@ -424,13 +431,27 @@ function Main({ uid }: { uid: string }) {
       <section className="everyday" aria-label="Daily">
         <div className="everyday-head">
           <h2>Daily</h2>
-          <button className="chip" type="button" aria-label="Edit daily tasks" onClick={() => setOpen({ sheet: 'everyday' })}>
-            <Icon name="pencil" />
-            Edit
-          </button>
+          <div className="chips">
+            {cleared.length > 0 && (
+              <button
+                className="chip"
+                type="button"
+                title="Bring back the daily tasks cleared from this day"
+                aria-label="Reset daily tasks for this day"
+                onClick={() => show('Daily tasks reset for this day', store.resetEveryday(cleared))}
+              >
+                <Icon name="reset" />
+                Reset
+              </button>
+            )}
+            <button className="chip" type="button" aria-label="Edit daily tasks" onClick={() => setOpen({ sheet: 'everyday' })}>
+              <Icon name="pencil" />
+              Edit
+            </button>
+          </div>
         </div>
         {everyday.length > 0 &&
-          groupDaily(everydayFor(data.everydayTasks, [], day), data.dailyCategories).map((group) => {
+          groupDaily(scheduled, data.dailyCategories).map((group) => {
             // A category stays put while its tasks are cleared, but only on days it has some.
             const left = group.tasks.filter((t) => everyday.includes(t))
             if (!group.tasks.length) return null
@@ -445,9 +466,13 @@ function Main({ uid }: { uid: string }) {
                 <ul className="tasks" style={depth(left)}>
                   {left.map((task) => (
                     <li className="row" key={task.id} style={level(task)}>
-                      <Slide onLeft={() => dismiss(task)} onKeyDown={rowKeys({ onDelete: () => dismiss(task) })}>
+                      <Slide
+                        asks={later}
+                        onLeft={() => dismiss(task)}
+                        onKeyDown={rowKeys({ asks: later, onDelete: () => dismiss(task) })}
+                      >
                         <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
-                        <DeleteButton label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
+                        <DeleteButton asks={later} label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
                       </Slide>
                     </li>
                   ))}
@@ -455,9 +480,7 @@ function Main({ uid }: { uid: string }) {
               </div>
             )
           })}
-        {!everyday.length && everydayFor(data.everydayTasks, [], day).length > 0 && (
-          <p className="finished">All daily tasks finished</p>
-        )}
+        {!everyday.length && scheduled.length > 0 && <p className="finished">All daily tasks finished</p>}
       </section>
       <section aria-label="Tasks">
         {/* Only once the daily ones are cleared too. A later day with nothing on it isn't finished, just empty. */}
@@ -892,6 +915,28 @@ function Main({ uid }: { uid: string }) {
               Remove task
             </button>
             <button className="button quiet" type="button" onClick={() => setOpen({ sheet: 'everyday' })}>
+              Keep it
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {open?.sheet === 'skip-daily' && (
+        <Sheet title="Delete for this day?" onClose={close}>
+          <p className="sheet-text">
+            “{open.task.text}” will be gone from {dayLabel(open.date, today).replace('Tom', 'tom')} only.
+          </p>
+          <div className="choices">
+            <button
+              className="button"
+              type="button"
+              onClick={() => {
+                skip(open.task, open.date)
+                close()
+              }}
+            >
+              Delete task
+            </button>
+            <button className="button quiet" type="button" onClick={close}>
               Keep it
             </button>
           </div>

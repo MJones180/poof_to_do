@@ -22,6 +22,8 @@ export function Slide(props: {
   onLeft?: () => void
   onRight?: () => void
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
+  // Deleting asks first, so nothing is gone yet.
+  asks?: boolean
   children: ReactNode
 }) {
   const { onLeft, onRight, children } = props
@@ -63,7 +65,7 @@ export function Slide(props: {
     if (cancelled || Math.abs(d.dx) < SWIPE) return
     if (d.dx > 0) onRight!()
     else {
-      poof(box.current!)
+      if (!props.asks) poof(box.current!)
       onLeft!()
     }
   }
@@ -391,7 +393,8 @@ export function TaskText(props: {
   )
 }
 
-export function DeleteButton({ label, text, onDelete }: { label: string; text: string; onDelete: () => void }) {
+export function DeleteButton(props: { label: string; text: string; asks?: boolean; onDelete: () => void }) {
+  const { label, text, onDelete } = props
   return (
     <button
       className="round"
@@ -400,7 +403,7 @@ export function DeleteButton({ label, text, onDelete }: { label: string; text: s
       aria-label={`${label}: ${text}`}
       onClick={(e) => {
         if (isDoubleTap(e)) return
-        poof(e.currentTarget)
+        if (!props.asks) poof(e.currentTarget)
         onDelete()
       }}
     >

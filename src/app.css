@@ -99,6 +99,7 @@ main, .page { animation: arrive .4s var(--ease); }
 .everyday-head h2 { font-size: 17px; letter-spacing: 0; color: var(--link); }
 .everyday-head h2 { margin: 0; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 34px; margin-right: -6px; padding: 0 14px 0 11px; border: 0; border-radius: var(--pill); background: var(--surface); color: var(--link); font: 700 15px/1 var(--heading); transition: background-color .2s, color .2s; }
+.chips { display: flex; gap: 14px; }
 .chip .icon { width: 16px; height: 16px; }
 .chip:hover { background: var(--hover); color: var(--on-hover); }
 .everyday .tasks:not(:empty) { margin: 10px 0 0; }

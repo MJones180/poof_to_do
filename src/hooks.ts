@@ -115,6 +115,8 @@ export function useShortcuts(actions: Record<string, () => void>) {
 // Keys for the task you're on (outlined, not being edited).
 export function rowKeys(actions: {
   indent?: number
+  // Deleting asks first, so your place is kept.
+  asks?: boolean
   onDelete?: () => void
   onShift?: (by: 1 | -1) => void
   onStep?: (by: 1 | -1) => void
@@ -137,7 +139,7 @@ export function rowKeys(actions: {
       if (e.repeat) return e.preventDefault()
       return run(() => {
         const stops = [...document.querySelectorAll<HTMLElement>('main .slide .text, main .add input')]
-        stops[stops.indexOf(text) + 1]?.focus()
+        if (!actions.asks) stops[stops.indexOf(text) + 1]?.focus()
         actions.onDelete!()
       })
     }

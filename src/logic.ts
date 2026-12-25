@@ -52,10 +52,15 @@ export function longDate(key: string, today: string): string {
   })
 }
 
-// Every task and collection name starts with a capital and ends with one period.
+// Every task and collection name starts with a capital and ends with one period, or with its own ? or !
 export function tidy(text: string): string {
-  const words = capital(text.trim().replace(/\s+\.$/, '.'))
-  return /[.…]$/.test(words) ? words : `${words}.`
+  const words = capital(
+    text
+      .trim()
+      .replace(/\s+\.$/, '.')
+      .replace(/([?!])\.$/, '$1'),
+  )
+  return /[.…?!]$/.test(words) ? words : `${words}.`
 }
 
 export function capital(text: string): string {

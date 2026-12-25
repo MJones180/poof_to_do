@@ -324,6 +324,12 @@ export function dismissEveryday(everydayTaskId: string, date: string) {
   return () => send(deleteDoc(target))
 }
 
+// Brings back everything that was cleared from a day.
+export function resetEveryday(dismissals: Dismissal[]) {
+  clearDismissals(dismissals)
+  return () => dismissals.forEach(({ id, ...fields }) => send(setDoc(ref('everydayDismissals', id), fields)))
+}
+
 export function clearDismissals(stale: Dismissal[]) {
   stale.forEach((d) => send(deleteDoc(ref('everydayDismissals', d.id))))
 }
