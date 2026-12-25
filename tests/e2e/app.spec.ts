@@ -1196,7 +1196,7 @@ test('settings holds the backup, shortcuts and signing out', async ({ page, isMo
   await page.getByRole('button', { name: 'Settings' }).click()
   const sheet = page.getByRole('dialog', { name: 'Settings' })
   await expect(sheet.locator('.settings button:visible')).toHaveText(
-    isMobile ? ['Download backup', 'Sign out'] : ['Download backup', 'Shortcuts', 'Sign out'],
+    isMobile ? ['Download backup', 'Reload Poof', 'Sign out'] : ['Download backup', 'Reload Poof', 'Shortcuts', 'Sign out'],
   )
   await page.waitForTimeout(400)
   await page.screenshot({ path: `test-results/shots/${test.info().project.name}-settings.png` })

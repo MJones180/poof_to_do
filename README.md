@@ -21,6 +21,10 @@ There's nothing to download from a store. Safari installs it from the website, w
 2. Choose **File > Add to Dock**, then click **Add**.
 3. Open Poof from the Dock.
 
+**Spelling on a Mac:** if mistakes aren't underlined in the installed app, click in a task and choose **Edit > Spelling and Grammar > Check Spelling While Typing**. The app doesn't share this setting with Safari.
+
+**If something seems stuck:** pull down from the top on an iPhone, or choose **Settings > Reload Poof** anywhere.
+
 The installed app may ask for your key, even if you're already signed in on the website. Open it once while online before relying on it offline.
 
 To remove it, delete the icon on iPhone, or delete Poof from the Applications folder in your home folder on a Mac. Let it finish syncing first: changes that haven't synced are lost.

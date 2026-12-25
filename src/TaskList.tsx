@@ -469,14 +469,16 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
               )}
               <TaskText text={task.text} onSave={(text) => props.onEdit(task, text)} onShift={shift} tucked={tucked.length} />
               <IndentButtons text={task.text} indent={task.indent ?? 0} onShift={shift} />
+              {/* The only button on touch screens, where it stands for everything in its popup. */}
               <button
-                className="round"
+                className="round options"
                 type="button"
                 title="Move to"
                 aria-label={`Move to: ${task.text}`}
                 onClick={() => props.onMove(task)}
               >
                 <Icon name="move" />
+                <Icon name="more" />
               </button>
               <DeleteButton label="Delete" text={task.text} onDelete={() => props.onDelete(task)} />
             </Slide>

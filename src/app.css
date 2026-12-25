@@ -63,7 +63,8 @@ button:disabled { cursor: default; }
 .round.solid { background: var(--surface); }
 .round:disabled { opacity: .35; }
 .icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.icon-grip { stroke-width: 3; }
+.icon-grip, .icon-more { stroke-width: 3; }
+.options .icon-more { display: none; }
 
 /* Header */
 header { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px 28px; padding-block: 28px 0; }
@@ -78,6 +79,8 @@ nav a[aria-current] { background: var(--surface); }
 .sync > span { display: flex; align-items: center; gap: 8px; animation: fade .3s both; }
 .sync > span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--link); }
 .syncing { position: fixed; z-index: 1; right: 20px; bottom: calc(24px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); box-shadow: var(--line); pointer-events: none; animation: fade .2s both; }
+.syncing.pull { z-index: 3; right: auto; left: calc(50% - 22px); bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
+.syncing.held, .syncing.held::before { animation: none; }
 .syncing::before { content: ""; width: 20px; height: 20px; border: 3px solid var(--range); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 
 /* Pages */
@@ -323,10 +326,13 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
   .sheet select { font-size: 16px; }
 }
 
-/* On touch screens swiping replaces them. They stay available to VoiceOver. */
+/* On touch screens one button opens the rest, and swiping is quicker still. The others stay available to VoiceOver. */
 @media (hover: none) {
-  .swipes .round { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .swipes { padding-right: 10px; }
+  .options .icon-more { display: block; }
+  .options .icon-move { display: none; }
+  .tasks:not(.repeating) .options, .everyday .round { opacity: .7; }
+  .tasks .swipes .round:not(.options):not(.everyday *) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .repeating .swipes { padding-right: 10px; }
   .settings .keys { display: none; }
 }
 
@@ -351,7 +357,8 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 .sheet .add-new:not(:hover, :focus-within) { background: none; }
 .sheet .toast-area { position: static; margin-top: 16px; }
 .sheet .toast-area:empty { display: none; }
-.sheet-indent { display: flex; align-items: center; margin-top: 20px; }
+.sheet-indent { display: flex; align-items: center; margin-bottom: 16px; }
+.sheet-delete { margin: 20px 0 0 -8px; }
 .sheet-indent h3 { margin: 0 auto 0 0; }
 .sheet::backdrop { background: var(--scrim); opacity: .55; animation: dim .2s; }
 .sheet-body { padding: 28px; }

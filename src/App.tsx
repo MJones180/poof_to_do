@@ -41,6 +41,7 @@ import {
   type Ordered,
   type Repeat,
 } from './logic'
+import { PullToReload, reload } from './reload'
 import { depth, DragArea, DropCard, level, Sortable, useDropZone } from './dnd'
 import { SPELLING, AddForm, DeleteButton, IndentButtons, Slide, TaskList, TaskText } from './TaskList'
 import { Calendar, Icon, Sheet } from './ui'
@@ -144,6 +145,7 @@ const UNFILED = 'unfiled'
 const NONE: CollectionTask[] = []
 
 function Main({ uid }: { uid: string }) {
+  const [reloading, setReloading] = useState(false)
   const { data, ready, waiting, denied, unreadable } = store.useData(uid)
   const today = useToday()
   const [route, go] = useRoute()
@@ -650,6 +652,7 @@ function Main({ uid }: { uid: string }) {
           </a>
         </nav>
         <SyncStatus />
+        <PullToReload />
         <div className="tools">
           <button className="round" type="button" title="Search" aria-label="Search" onClick={() => setOpen({ sheet: 'search' })}>
             <Icon name="search" />
@@ -787,6 +790,17 @@ function Main({ uid }: { uid: string }) {
               <Icon name="download" />
               Download backup
             </button>
+            <button
+              type="button"
+              disabled={reloading}
+              onClick={() => {
+                setReloading(true)
+                void reload()
+              }}
+            >
+              <Icon name="reload" />
+              {reloading ? 'Reloading…' : 'Reload Poof'}
+            </button>
             <button className="keys" type="button" onClick={() => setOpen({ sheet: 'shortcuts' })}>
               <Icon name="keys" />
               Shortcuts
@@ -806,6 +820,10 @@ function Main({ uid }: { uid: string }) {
           today={today}
           collections={collections}
           onMove={(target) => move(open.task, target)}
+          onDelete={() => {
+            close()
+            onDelete(open.task)
+          }}
           onClose={close}
         />
       )}
@@ -1378,6 +1396,7 @@ function MoveSheet(props: {
   collections: Collection[]
   onMove: (target: store.Target) => void
   onShift: (by: 1 | -1) => void
+  onDelete: () => void
   onClose: () => void
 }) {
   const { task, today, onMove } = props
@@ -1388,6 +1407,10 @@ function MoveSheet(props: {
   return (
     <Sheet title="Move to" onClose={props.onClose}>
       <p className="sheet-text">{task.text}</p>
+      <div className="sheet-indent">
+        <h3>Indentation</h3>
+        <IndentButtons text={task.text} indent={task.indent ?? 0} onShift={props.onShift} />
+      </div>
       <div className="choices">
         {from !== today && (
           <button className="button" type="button" onClick={() => onMove({ date: today })}>
@@ -1412,10 +1435,6 @@ function MoveSheet(props: {
           onPick={(date) => (date === from ? props.onClose() : onMove({ date }))}
         />
       )}
-      <div className="sheet-indent">
-        <h3>Indentation</h3>
-        <IndentButtons text={task.text} indent={task.indent ?? 0} onShift={props.onShift} />
-      </div>
       {others.length > 0 && (
         <>
           <h3>Collections</h3>
@@ -1428,6 +1447,9 @@ function MoveSheet(props: {
           </div>
         </>
       )}
+      <button className="link sheet-delete" type="button" onClick={props.onDelete}>
+        Delete this task
+      </button>
     </Sheet>
   )
 }
