@@ -132,7 +132,7 @@ type Undo = () => boolean | void
 type Open =
   | { sheet: 'move'; task: DailyTask | CollectionTask }
   | { sheet: 'pick-day' }
-  | { sheet: 'everyday' }
+  | { sheet: 'everyday'; unlocked?: boolean } // locked each time it's opened
   | { sheet: 'remove-daily'; task: EverydayTask }
   | { sheet: 'skip-daily'; task: EverydayTask; date: string }
   | { sheet: 'search' }
@@ -475,7 +475,7 @@ function Main({ uid }: { uid: string }) {
                         onLeft={() => dismiss(task)}
                         onKeyDown={rowKeys({ asks: later, onDelete: () => dismiss(task) })}
                       >
-                        <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
+                        <TaskText text={task.text} />
                         <DeleteButton asks={later} label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
                       </Slide>
                     </li>
@@ -581,6 +581,7 @@ function Main({ uid }: { uid: string }) {
       {tasksIn(UNFILED).length > 0 && <div className="collections unfiled">{collectionCard(UNFILED, 'UNFILED')}</div>}
     </>
   )
+  const unlocked = open?.sheet === 'everyday' && !!open.unlocked
   const dailyRows = (group: { id: string; tasks: EverydayTask[] }) => (
     <Sortable
       list={`daily:${group.id}`}
@@ -593,18 +594,24 @@ function Main({ uid }: { uid: string }) {
         <div
           className="slide"
           onKeyDown={rowKeys({
-            onStep: (by) => saveOrder('everydayTasks', stepOrder(group.tasks, group.tasks.indexOf(task), by)),
+            onStep: unlocked
+              ? (by) => saveOrder('everydayTasks', stepOrder(group.tasks, group.tasks.indexOf(task), by))
+              : undefined,
           })}
         >
           {handle}
-          <TaskText text={task.text} onSave={(text) => editEveryday(task, text)} />
-          <Schedule
-            task={task}
-            today={today}
-            categories={categories}
-            onCategory={(id) => remember(change('everydayTasks', [{ id: task.id, categoryId: id || undefined }]))}
-            onChange={(repeat) => remember(change('everydayTasks', [{ id: task.id, ...repeat }]))}
-          />
+          <TaskText text={task.text} onSave={unlocked ? (text) => editEveryday(task, text) : undefined} />
+          {unlocked ? (
+            <Schedule
+              task={task}
+              today={today}
+              categories={categories}
+              onCategory={(id) => remember(change('everydayTasks', [{ id: task.id, categoryId: id || undefined }]))}
+              onChange={(repeat) => remember(change('everydayTasks', [{ id: task.id, ...repeat }]))}
+            />
+          ) : (
+            <span className="when fixed">{repeatText(task, today)}</span>
+          )}
           <button
             className="link remove"
             type="button"
@@ -858,8 +865,30 @@ function Main({ uid }: { uid: string }) {
         </Sheet>
       )}
       {open?.sheet === 'everyday' && (
-        <Sheet title="Daily" onClose={close} wide>
-          <p className="sheet-text">These come back on their own. Tap the schedule under a task to change when.</p>
+        <Sheet
+          title="Daily"
+          onClose={close}
+          wide
+          action={
+            <button
+              className="round lock"
+              type="button"
+              title={unlocked ? 'Lock' : 'Unlock to edit'}
+              aria-label={unlocked ? 'Lock daily tasks' : 'Unlock daily tasks'}
+              onClick={() => {
+                // Phones can leave the cursor in place here. Leaving the task saves it.
+                const field = document.activeElement
+                if (field instanceof HTMLTextAreaElement) field.blur()
+                setOpen({ sheet: 'everyday', unlocked: !unlocked })
+              }}
+            >
+              <Icon name={unlocked ? 'unlock' : 'lock'} />
+            </button>
+          }
+        >
+          <p className="sheet-text">
+            These come back on their own. {unlocked ? 'Tap a schedule to change it.' : 'Tap the lock to make changes.'}
+          </p>
           <div className="new-daily">
             <AddForm
               label="Add a daily task"
@@ -876,49 +905,55 @@ function Main({ uid }: { uid: string }) {
               </label>
             )}
           </div>
-          <DragArea onDropInto={recategorize}>
-            {/* Stays when empty, so a task can be dragged back out of its category. */}
-            {(groups[0]!.tasks.length > 0 || categories.length > 0) && (
-              <DailyGroup id="">
-                {groups[0]!.tasks.length ? dailyRows(groups[0]!) : <p className="uncategorized">Drag here for no category</p>}
-              </DailyGroup>
-            )}
-            <Sortable
-              list="cards"
-              items={categories}
-              label={(c) => c.name}
-              onReorder={(changes) => saveOrder('dailyCategories', changes)}
-              className="categories"
-            >
-              {(category, handle) => {
-                const group = groups.find((g) => g.id === category.id)!
-                return (
-                  <DailyGroup id={category.id} name={category.name}>
-                    <div className="category-head">
-                      {handle}
-                      <TaskText
-                        text={category.name}
-                        label="Edit category"
-                        onSave={(name) => {
-                          if (capital(name) !== category.name && auth.currentUser?.uid === uid)
-                            remember(change('dailyCategories', [{ id: category.id, name: capital(name) }]))
-                        }}
-                      />
-                      <button
-                        className="link"
-                        type="button"
-                        aria-label={`Remove category: ${category.name}`}
-                        onClick={() => dropCategory(category)}
-                      >
-                        Remove category
-                      </button>
-                    </div>
-                    {group.tasks.length ? dailyRows(group) : <p className="empty">No tasks yet</p>}
-                  </DailyGroup>
-                )
-              }}
-            </Sortable>
-          </DragArea>
+          <div className={unlocked ? undefined : 'locked'}>
+            <DragArea onDropInto={recategorize}>
+              {/* Stays when empty, so a task can be dragged back out of its category. */}
+              {(groups[0]!.tasks.length > 0 || (unlocked && categories.length > 0)) && (
+                <DailyGroup id="">
+                  {groups[0]!.tasks.length ? dailyRows(groups[0]!) : <p className="uncategorized">Drag here for no category</p>}
+                </DailyGroup>
+              )}
+              <Sortable
+                list="cards"
+                items={categories}
+                label={(c) => c.name}
+                onReorder={(changes) => saveOrder('dailyCategories', changes)}
+                className="categories"
+              >
+                {(category, handle) => {
+                  const group = groups.find((g) => g.id === category.id)!
+                  return (
+                    <DailyGroup id={category.id} name={category.name}>
+                      <div className="category-head">
+                        {handle}
+                        <TaskText
+                          text={category.name}
+                          label="Edit category"
+                          onSave={
+                            unlocked
+                              ? (name) => {
+                                  if (capital(name) !== category.name && auth.currentUser?.uid === uid)
+                                    remember(change('dailyCategories', [{ id: category.id, name: capital(name) }]))
+                                }
+                              : undefined
+                          }
+                        />
+                        <button
+                          className="link remove"
+                          type="button"
+                          aria-label={`Remove category: ${category.name}`}
+                          onClick={() => dropCategory(category)}
+                        >
+                          Remove category
+                        </button>
+                      </div>
+                      {group.tasks.length ? dailyRows(group) : <p className="empty">No tasks yet</p>}
+                    </DailyGroup>
+                  )
+                }}
+              </Sortable>
+            </DragArea>
+          </div>
           <div className="new-category">
             <AddForm
               label="New category"
@@ -936,7 +971,7 @@ function Main({ uid }: { uid: string }) {
         </Sheet>
       )}
       {open?.sheet === 'remove-daily' && (
-        <Sheet title="Remove daily task?" onClose={() => setOpen({ sheet: 'everyday' })}>
+        <Sheet title="Remove daily task?" onClose={() => setOpen({ sheet: 'everyday', unlocked: true })}>
           <p className="sheet-text">“{open.task.text}” will stop coming back.</p>
           <div className="choices">
             <button
@@ -944,12 +979,12 @@ function Main({ uid }: { uid: string }) {
               type="button"
               onClick={() => {
                 show(`Removed “${open.task.text}”`, store.removeEveryday(open.task))
-                setOpen({ sheet: 'everyday' })
+                setOpen({ sheet: 'everyday', unlocked: true })
               }}
             >
               Remove task
             </button>
-            <button className="button quiet" type="button" onClick={() => setOpen({ sheet: 'everyday' })}>
+            <button className="button quiet" type="button" onClick={() => setOpen({ sheet: 'everyday', unlocked: true })}>
               Keep it
             </button>
           </div>
@@ -1163,6 +1198,8 @@ function CategoryMenu(props: { label: string; value: string; categories: Categor
   )
 }
 
+const repeatText = (task: EverydayTask, today: string) => describeRepeat(task) + (task.end && task.end < today ? ' (ended)' : '')
+
 function Schedule(props: {
   task: EverydayTask
   today: string
@@ -1198,8 +1235,7 @@ function Schedule(props: {
         aria-label={`When: ${text}`}
         onClick={() => setOpen(!open)}
       >
-        {describeRepeat(task)}
-        {end && end < today && ' (ended)'}
+        {repeatText(task, today)}
         <Icon name="fold" />
       </button>
       {open && (

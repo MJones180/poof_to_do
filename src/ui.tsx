@@ -17,6 +17,8 @@ const PATHS = {
   reset: 'M4 9h10a5.5 5.5 0 010 11H8M4 9l4.5-4.5M4 9l4.5 4.5',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   reload: 'M19.5 12a7.5 7.5 0 11-2.2-5.3L20 9.4M20 4v5.4h-5.4',
+  lock: 'M6 11h12a1 1 0 011 1v7a1 1 0 01-1 1H6a1 1 0 01-1-1v-7a1 1 0 011-1zM8 11V8a4 4 0 018 0v3',
+  unlock: 'M6 11h12a1 1 0 011 1v7a1 1 0 01-1 1H6a1 1 0 01-1-1v-7a1 1 0 011-1zM8 11V7a4 4 0 017.7-1.5',
   pencil: 'M5 19l1-4.5L16.5 4 20 7.5 9.5 18z',
   search: 'M11 5a6 6 0 100 12 6 6 0 000-12zM15.5 15.5L20 20',
   calendar: 'M5 6h14a1 1 0 011 1v12a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1zM4 11h16M8 3v4M16 3v4',
@@ -37,11 +39,13 @@ export function Sheet({
   title,
   onClose,
   wide,
+  action,
   children,
 }: {
   title: string
   onClose: () => void
   wide?: boolean
+  action?: ReactNode
   children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -67,6 +71,7 @@ export function Sheet({
       <div className="sheet-body">
         <div className="sheet-head">
           <h2>{title}</h2>
+          {action}
           <button className="round" type="button" aria-label="Close" onClick={() => ref.current!.close()}>
             <Icon name="close" />
           </button>

@@ -173,6 +173,11 @@ main, .page { animation: arrive .4s var(--ease); }
 .category-head { display: flex; align-items: center; min-height: 44px; margin-left: -10px; }
 .category-head .text { font: 700 17px/1.4 var(--heading); color: var(--link); }
 .category-head .link { flex: none; margin-right: -4px; padding-inline: 10px; }
+/* While the Daily popup is locked. Hidden rather than taken out, so nothing shifts on unlocking. */
+.locked :is(.grip, .remove) { visibility: hidden; }
+.when.fixed { margin: 0 0 9px; font-size: 16px; color: var(--link); }
+.text.fixed { cursor: default; }
+.sheet-head .lock { margin-left: auto; }
 .empty { padding: 0 0 12px 30px; font-size: 16px; color: var(--link); }
 .uncategorized { display: grid; place-items: center; min-height: 52px; padding: 8px 20px; border-radius: 24px; background: var(--tint); font-size: 16px; color: var(--link); }
 .add-to { display: flex; align-items: center; gap: 10px; margin: 12px 0 0 22px; font-size: 16px; }

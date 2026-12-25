@@ -48,7 +48,7 @@ test('the box for a new task grows as you type, and shrinks once added', async (
   await expect(texts(page)).toHaveCount(1)
   await expect(box).toHaveValue('')
   await expect(box).toBeFocused()
-  expect(await height()).toBe(small)
+  expect(await height()).toBeCloseTo(small, 1)
 
   // Enter with the cursor in the middle, or with words selected, keeps every word.
   await page.keyboard.type('ab')

@@ -113,7 +113,10 @@ export async function server(kind: string): Promise<Record<string, any>[]> {
   return out
 }
 export const everywhere = async () => [...(await server('dailyTasks')), ...(await server('collectionTasks'))]
-export const editEveryday = (page: Page) => page.getByRole('button', { name: 'Edit daily tasks' }).click()
+export async function editEveryday(page: Page) {
+  await page.getByRole('button', { name: 'Edit daily tasks' }).click()
+  await page.getByRole('button', { name: 'Unlock daily tasks' }).click()
+}
 export const closeSheet = async (page: Page) => {
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)

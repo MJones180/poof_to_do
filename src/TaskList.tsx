@@ -257,11 +257,13 @@ function Words({
   text,
   tucked,
   focused,
+  locked,
   onEdit,
 }: {
   text: string
   tucked?: number
   focused: boolean
+  locked?: boolean
   onEdit: (typed?: string) => void
 }) {
   const box = useRef<HTMLElement>(null)
@@ -277,6 +279,22 @@ function Words({
     if (!e.repeat) onEdit(e.key === 'Enter' ? '' : e.key)
   }
   const parts = linkParts(text)
+  // Still reachable with the arrow keys, and its links still open.
+  if (locked) {
+    return (
+      <span className="text fixed" tabIndex={-1}>
+        {parts.map((p, i) =>
+          p.href ? (
+            <a key={i} href={p.href} target="_blank" rel="noreferrer" title={p.href}>
+              {p.text}
+            </a>
+          ) : (
+            p.text
+          ),
+        )}
+      </span>
+    )
+  }
   if (!parts.some((p) => p.href)) {
     return (
       <button
@@ -321,7 +339,7 @@ function Words({
 export function TaskText(props: {
   text: string
   label?: string
-  onSave: (text: string) => void
+  onSave?: (text: string) => void // without it, the words can't be edited
   onShift?: (by: 1 | -1) => void
   tucked?: number
 }) {
@@ -340,7 +358,7 @@ export function TaskText(props: {
     const next = live.current?.text.trim()
     if (!next || !hasWords(next) || next === live.current!.from) return
     live.current!.from = next
-    latest.current(next)
+    latest.current?.(next)
   }, [])
   const editing = draft !== null
   // Leaving in any way saves too: another app, the back button, or a closed tab.
@@ -369,7 +387,7 @@ export function TaskText(props: {
     setDraft(words)
   }
   if (draft === null) {
-    return <Words text={text} tucked={props.tucked} focused={stay} onEdit={start} />
+    return <Words text={text} tucked={props.tucked} focused={stay} locked={!onSave} onEdit={start} />
   }
   function save() {
     commit()
