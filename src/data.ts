@@ -22,6 +22,7 @@ import {
   capital,
   nextOrder,
   tidy,
+  title,
   type Category,
   type Collection,
   type CollectionTask,
@@ -67,7 +68,7 @@ function read(kind: Kind, id: string, { movedText, ...fields }: DocumentData) {
   return {
     ...fields,
     id,
-    ...(name.name === undefined ? {} : { name: kind === 'dailyCategories' ? capital(name.name) : tidy(name.name) }),
+    ...(name.name === undefined ? {} : { name: kind === 'dailyCategories' ? capital(name.name) : title(name.name) }),
     ...(words.text === undefined ? {} : { text: tidy(words.text) }),
   }
 }
@@ -199,7 +200,7 @@ export const addCollectionTasks = (items: NewTask[], collectionId: string, list:
 
 export function addCollections(names: string[], list: Ordered[]) {
   const order = nextOrder(list)
-  names.forEach((name, i) => send(setDoc(doc(col('collections')), locked({ name: tidy(name), order: order + i }))))
+  names.forEach((name, i) => send(setDoc(doc(col('collections')), locked({ name: title(name), order: order + i }))))
 }
 
 export function addCategories(names: string[], list: Ordered[]) {

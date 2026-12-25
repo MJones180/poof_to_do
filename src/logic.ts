@@ -52,7 +52,7 @@ export function longDate(key: string, today: string): string {
   })
 }
 
-// Every task and collection name starts with a capital and ends with one period, or with its own ? ! or :
+// Every task starts with a capital and ends with one period, or with its own ? ! or :
 export function tidy(text: string): string {
   const words = capital(
     text
@@ -61,6 +61,12 @@ export function tidy(text: string): string {
       .replace(/([?!:])\.$/, '$1'),
   )
   return /[.…?!:]$/.test(words) ? words : `${words}.`
+}
+
+// Collection names are all capitals, with no punctuation at the end.
+export function title(name: string): string {
+  const caps = name.trim().toUpperCase()
+  return caps.replace(/[\s.…,;:!?]+$/, '') || caps
 }
 
 export function capital(text: string): string {
@@ -368,7 +374,7 @@ export function backupText(
     ...days.map((d) => section(d, dailyFor(data.dailyTasks, d, today))),
     ...[...data.collections].sort(byOrder).map((c) =>
       section(
-        c.name.replace(/\.$/, '').toUpperCase(),
+        title(c.name),
         data.collectionTasks.filter((t) => t.collectionId === c.id),
       ),
     ),

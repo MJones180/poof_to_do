@@ -146,10 +146,10 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await page.keyboard.type('Ideas')
   await page.keyboard.press('Enter')
   const names = page.locator('.collections .name')
-  await expect(names).toHaveText(['Books.', 'Ideas.'])
+  await expect(names).toHaveText(['BOOKS', 'IDEAS'])
   await page.waitForTimeout(400)
   await drag(page, 'Ideas', 'Books')
-  await expect(names).toHaveText(['Ideas.', 'Books.'])
+  await expect(names).toHaveText(['IDEAS', 'BOOKS'])
 
   await page.getByRole('link', { name: 'Days' }).click()
   await openMove(page, 'read paper')
@@ -157,12 +157,12 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await expect(texts(page)).toHaveCount(0)
   await jump(page, inDays(3))
   await page.getByRole('link', { name: 'Collections' }).click()
-  await page.getByRole('link', { name: /Books/ }).click()
+  await page.getByRole('link', { name: /Books/i }).click()
   await expect(texts(page)).toHaveText(['Read paper.'])
   await page.getByRole('button', { name: 'Rename' }).click()
   await page.getByLabel('Collection name').fill('reading')
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('heading', { name: 'Reading.', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'READING', exact: true })).toBeVisible()
 
   await openMove(page, 'read paper')
   await page.getByRole('button', { name: 'Today' }).click()
@@ -173,7 +173,7 @@ test('collections: create, rename, reorder, move, confirm delete', async ({ page
   await expect(texts(page)).toHaveText(['Goes too.'])
   await page.getByRole('button', { name: 'Delete', exact: true }).click()
   await page.getByRole('button', { name: 'Delete collection' }).click()
-  await expect(names).toHaveText(['Ideas.'])
+  await expect(names).toHaveText(['IDEAS'])
   await page.getByRole('link', { name: 'Days' }).click()
   await expect(texts(page)).toHaveText(['Read paper.'])
 })
@@ -368,7 +368,7 @@ test('a collection can be collapsed, on every device, without touching its tasks
     await a.getByLabel('New collection').fill(c)
     await a.keyboard.press('Enter')
   }
-  const card = (page: Page, name: string) => page.getByRole('region', { name: `${name}.`, exact: true })
+  const card = (page: Page, name: string) => page.getByRole('region', { name: name.toUpperCase(), exact: true })
   for (const [box, words] of [
     ['Books', 'dune'],
     ['Books', 'emma'],
@@ -379,7 +379,7 @@ test('a collection can be collapsed, on every device, without touching its tasks
   }
   await expect(card(b, 'Books').locator('.text')).toHaveText(['Dune.', 'Emma.'])
 
-  await a.getByRole('button', { name: 'Collapse: Books.' }).click()
+  await a.getByRole('button', { name: 'Collapse: BOOKS' }).click()
   for (const p of [a, b]) {
     await expect(card(p, 'Books').locator('.text')).toHaveCount(0)
     await expect(card(p, 'Books').getByLabel('Add to Books')).toHaveCount(0)
@@ -387,28 +387,28 @@ test('a collection can be collapsed, on every device, without touching its tasks
     await expect(card(p, 'Ideas').locator('.text')).toHaveText(['Kite.'])
   }
   await a.waitForTimeout(400)
-  await a.getByRole('heading', { name: 'Ideas.' }).scrollIntoViewIfNeeded()
+  await a.getByRole('heading', { name: 'IDEAS' }).scrollIntoViewIfNeeded()
   await a.screenshot({ path: `test-results/shots/${test.info().project.name}-collapsed.png` })
   await synced(a)
   expect((await server('collectionTasks')).map((t) => t.text).sort()).toEqual(['Dune.', 'Emma.', 'Kite.'])
 
   // Still collapsed on the Collections page and after reopening. Its own page shows everything.
   await a.getByRole('link', { name: 'Collections' }).click()
-  await expect(a.getByRole('button', { name: 'Expand: Books.' })).toBeVisible()
+  await expect(a.getByRole('button', { name: 'Expand: BOOKS' })).toBeVisible()
   await a.reload()
-  await expect(a.getByRole('button', { name: 'Expand: Books.' })).toBeVisible()
-  await card(a, 'Books').getByRole('link', { name: 'Books.' }).click()
+  await expect(a.getByRole('button', { name: 'Expand: BOOKS' })).toBeVisible()
+  await card(a, 'Books').getByRole('link', { name: 'BOOKS' }).click()
   await expect(a.locator('main .tasks .text')).toHaveText(['Dune.', 'Emma.'])
 
   // Something moved in shows up in the count, and opening it brings everything back.
   await openMove(card(b, 'Ideas'), 'Kite')
   await b.getByRole('dialog').getByRole('button', { name: 'Books' }).click()
   await expect(card(b, 'Books').locator('h2 small')).toHaveText('3')
-  await b.getByRole('button', { name: 'Expand: Books.' }).click()
+  await b.getByRole('button', { name: 'Expand: BOOKS' }).click()
   await expect(card(b, 'Books').locator('.text')).toHaveText(['Dune.', 'Emma.', 'Kite.'])
 })
 
-const region = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}\\.?$`) })
+const region = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}$`, 'i') })
 async function dragTo(page: Page, name: string, target: Locator, at: 'top' | 'middle' | 'end' = 'middle') {
   await aimedDrag(page, async (mouse) => {
     const a = (await page.getByRole('button', { name: `Reorder ${name}` }).boundingBox())!

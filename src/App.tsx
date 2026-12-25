@@ -27,6 +27,7 @@ import {
   suggestDay,
   toggleDay,
   tidy,
+  title,
   WEEK,
   WEEKDAYS,
   weekOf,
@@ -555,7 +556,7 @@ function Main({ uid }: { uid: string }) {
         </a>
         {collapsed && tasksIn(id).length > 0 && <small title="Tasks hidden">{tasksIn(id).length}</small>}
       </h2>
-      {!collapsed && collectionList(id, `Add to ${name.replace(/\.$/, '')}`)}
+      {!collapsed && collectionList(id, `Add to ${name}`)}
     </DropCard>
   )
   const collectionCards = (
@@ -574,7 +575,7 @@ function Main({ uid }: { uid: string }) {
           </>
         )}
       </Sortable>
-      {tasksIn(UNFILED).length > 0 && <div className="collections unfiled">{collectionCard(UNFILED, 'Unfiled')}</div>}
+      {tasksIn(UNFILED).length > 0 && <div className="collections unfiled">{collectionCard(UNFILED, 'UNFILED')}</div>}
     </>
   )
   const dailyRows = (group: { id: string; tasks: EverydayTask[] }) => (
@@ -764,7 +765,7 @@ function Main({ uid }: { uid: string }) {
             {current || collectionId === UNFILED ? (
               <>
                 <CollectionTitle
-                  name={current?.name ?? 'Unfiled'}
+                  name={current?.name ?? 'UNFILED'}
                   onRename={current && ((name) => remember(change('collections', [{ id: current.id, name }])))}
                   onDelete={current && (() => setOpen({ sheet: 'delete-collection', collection: current }))}
                 />
@@ -1066,7 +1067,7 @@ function Search(props: { data: store.Data; collections: Collection[]; today: str
         ? dayName(t.date < today ? today : t.date, today)
         : longDate(t.date, today)
       : 'collectionId' in t
-        ? (props.collections.find((c) => c.id === t.collectionId)?.name ?? 'Unfiled')
+        ? (props.collections.find((c) => c.id === t.collectionId)?.name ?? 'UNFILED')
         : ['Daily', data.dailyCategories.find((c) => c.id === t.categoryId)?.name].filter(Boolean).join(', ')
   return (
     <>
@@ -1304,7 +1305,7 @@ function CollectionTitle({
   const from = useRef('')
   function save() {
     // Compared with the name when renaming began: it may have changed elsewhere since.
-    if (draft && hasWords(draft) && tidy(draft) !== from.current) onRename!(tidy(draft))
+    if (draft && hasWords(draft) && title(draft) !== from.current) onRename!(title(draft))
     setDraft(null)
   }
   if (draft !== null) {

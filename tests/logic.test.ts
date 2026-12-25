@@ -12,6 +12,7 @@ import {
   linkParts,
   parseList,
   tidy,
+  title,
   withNested,
   toggleDay,
   weekOf,
@@ -41,6 +42,19 @@ it('adds a period only when there isn’t one', () => {
     'A:',
     'A:',
     'A: b.',
+  ])
+})
+
+it('puts collection names in capitals, without punctuation at the end', () => {
+  expect(['books', 'Books.', ' to buy: ', 'what?!', 'a.b...', 'c++', 'mr. fox (old)', '???'].map(title)).toEqual([
+    'BOOKS',
+    'BOOKS',
+    'TO BUY',
+    'WHAT',
+    'A.B',
+    'C++',
+    'MR. FOX (OLD)',
+    '???',
   ])
 })
 
