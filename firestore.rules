@@ -3,7 +3,7 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // The only accounts allowed to use this app, each with their own tasks. The
     // steps are in ADDING-USERS.md. Until this is set, nobody has access.
-    function people() { return ['AlwFH8gSLSWvSoV6h27NMFu2dik2']; }
+    function people() { return ['AlwFH8gSLSWvSoV6h27NMFu2dik2', 'IhZ7EBmYr0OteBqCmDcpGzOU2TC3']; }
 
     match /users/{uid}/{document=**} {
       allow read, write: if request.auth != null
