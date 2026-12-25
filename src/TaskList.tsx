@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type RefObject,
+  type ChangeEvent,
   type ClipboardEvent,
   type KeyboardEvent,
   type PointerEvent,
@@ -19,6 +20,16 @@ const SWIPE = 72
 
 // The browser's own spelling help. Single-line boxes only get it when asked.
 export const SPELLING = { spellCheck: true, autoCorrect: 'on', autoCapitalize: 'sentences' }
+
+// Enter finishes instead of starting a new line. The line break is let in and taken back out,
+// because a phone corrects the last word just before it. Returns null if this wasn't Enter.
+function entered({ target, nativeEvent }: ChangeEvent<HTMLTextAreaElement>): string | null {
+  const { value, selectionStart: at } = target
+  const typed = (nativeEvent as InputEvent).inputType
+  if (value[at - 1] !== '\n' || !typed?.startsWith('insert') || typed === 'insertFromPaste') return null
+  return value.slice(0, at - 1) + value.slice(at)
+}
+const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ')
 
 // On touch screens a row slides: left to delete, right to move.
 export function Slide(props: {
@@ -130,12 +141,21 @@ export function AddForm(props: {
     saveDraft(place, next)
   }
   const [indent, setIndent] = useState(0)
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   // Keeps the phone keyboard open when a button is tapped.
   const keepFocus = (e: { preventDefault: () => void }) => e.preventDefault()
 
   // Several pasted lines become several tasks.
-  function paste(e: ClipboardEvent<HTMLInputElement>) {
+  function submit(words = text) {
+    if (hasWords(words)) {
+      onAdd([{ text: words.trim(), indent }])
+      setText('')
+      setIndent(0)
+    } else setText(words)
+    input.current!.focus()
+  }
+
+  function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
     const pasted = e.clipboardData.getData('text/plain')
     if (!/\S\s*\n\s*\S/.test(pasted)) return
     e.preventDefault()
@@ -150,48 +170,52 @@ export function AddForm(props: {
 
   return (
     <form
-      className={props.icon ? 'add add-new' : 'add'}
+      className={`add${props.icon ? ' add-new' : ''}${text.length > 24 ? ' long' : ''}`}
       onSubmit={(e) => {
         e.preventDefault()
-        if (hasWords(text)) {
-          onAdd([{ text: text.trim(), indent }])
-          setText('')
-          setIndent(0)
-        }
-        input.current!.focus()
+        submit()
       }}
     >
       {props.icon && <Icon name={props.icon} />}
-      <input
-        ref={input}
-        onPaste={paste}
-        style={{ paddingLeft: `min(${indent * 24}px, 40%)` }}
-        value={text}
-        onChange={(e) => {
-          // Each space typed at the start is one level in.
-          const value = e.target.value
-          const rest = value.trimStart()
-          if (nested) setIndent(indent + value.length - rest.length)
-          setText(rest)
-        }}
-        onKeyDown={(e) => {
-          const { selectionStart, selectionEnd } = e.currentTarget
-          // Tab indents once there's something typed; before that it moves on as usual.
-          if (e.key === 'Tab' && nested && (e.shiftKey ? indent : text)) {
+      <span className="editing" data-value={text} style={{ paddingLeft: `min(${indent * 24}px, 40%)` }}>
+        <textarea
+          ref={input}
+          rows={1}
+          onPaste={paste}
+          value={text}
+          onChange={(e) => {
+            // Each space typed at the start is one level in.
+            const done = entered(e)
+            if (done !== null) return submit(done)
+            const value = oneLine(e.target.value)
+            const rest = value.trimStart()
+            if (nested) setIndent(indent + value.length - rest.length)
+            setText(rest)
+          }}
+          onKeyDown={(e) => {
+            const { selectionStart, selectionEnd } = e.currentTarget
+            // With words selected, the line break would replace them.
+            if (e.key === 'Enter' && !e.nativeEvent.isComposing && selectionStart !== selectionEnd) {
+              e.preventDefault()
+              submit()
+            }
+            // Tab indents once there's something typed; before that it moves on as usual.
+            if (e.key === 'Tab' && nested && (e.shiftKey ? indent : text)) {
+              e.preventDefault()
+              setIndent(indent + (e.shiftKey ? -1 : 1))
+            }
+            // Holding the key down clears the words, and stops there.
+            if (e.key !== 'Backspace' || e.repeat || !indent || selectionStart || selectionEnd) return
             e.preventDefault()
-            setIndent(indent + (e.shiftKey ? -1 : 1))
-          }
-          // Holding the key down clears the words, and stops there.
-          if (e.key !== 'Backspace' || e.repeat || !indent || selectionStart || selectionEnd) return
-          e.preventDefault()
-          setIndent(indent - 1)
-        }}
-        placeholder={label}
-        aria-label={label}
-        enterKeyHint="done"
-        autoComplete="off"
-        {...SPELLING}
-      />
+            setIndent(indent - 1)
+          }}
+          placeholder={label}
+          aria-label={label}
+          enterKeyHint="done"
+          autoComplete="off"
+          {...SPELLING}
+        />
+      </span>
       {nested && (
         <>
           {indent > 0 && (
@@ -363,7 +387,12 @@ export function TaskText(props: {
         onFocus={(e) => e.target.setSelectionRange(caret.current, caret.current)}
         onBlur={save}
         onChange={(e) => {
-          const value = e.target.value.replace(/\s*\n\s*/g, ' ')
+          const done = entered(e)
+          if (done !== null) {
+            if (live.current) live.current.text = done
+            return save()
+          }
+          const value = oneLine(e.target.value)
           const rest = value.trimStart()
           if (value !== rest && rest === draft) onShift?.(1)
           if (live.current) live.current.text = rest
@@ -377,8 +406,9 @@ export function TaskText(props: {
             e.preventDefault()
             e.currentTarget.setSelectionRange(draft.length, draft.length)
           } else if (e.key === 'Enter') {
-            e.preventDefault()
             setStay(hasMouse())
+            if (selectionStart === selectionEnd) return
+            e.preventDefault()
             save()
           } else if (e.key === 'Tab' && onShift) {
             e.preventDefault()

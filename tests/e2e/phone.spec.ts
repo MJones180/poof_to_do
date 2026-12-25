@@ -31,6 +31,51 @@ test('on a phone, the button beside a task moves, indents and deletes it', async
   await expect(everyday(page).locator('.text')).toHaveCount(0)
 })
 
+test('the box for a new task grows as you type, and shrinks once added', async ({ page, isMobile }) => {
+  await signIn(page)
+  const box = page.getByLabel('Add a task')
+  const height = async () => (await box.boundingBox())!.height
+  const small = await height()
+  await box.click()
+  const long = 'Call the garage about the noise from the front left wheel and ask whether they can fit it in before the weekend '
+  await page.keyboard.type(long + (isMobile ? '' : long))
+  expect(await height()).toBeGreaterThan(small * (isMobile ? 1.9 : 1.4))
+  // Nothing is cut off or needs scrolling inside the box.
+  expect(await box.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-grow.png` })
+  await page.keyboard.press('Enter')
+  await expect(texts(page)).toHaveCount(1)
+  await expect(box).toHaveValue('')
+  await expect(box).toBeFocused()
+  expect(await height()).toBe(small)
+
+  // Enter with the cursor in the middle, or with words selected, keeps every word.
+  await page.keyboard.type('ab')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Enter')
+  await expect(texts(page).nth(1)).toHaveText('Ab.')
+  await page.keyboard.type('selected')
+  await box.evaluate((el: HTMLTextAreaElement) => el.select())
+  await page.keyboard.press('Enter')
+  await expect(texts(page).nth(2)).toHaveText('Selected.')
+  await page.keyboard.press('Enter')
+  await expect(box).toHaveValue('')
+  await expect(texts(page)).toHaveCount(3)
+
+  // The same when editing.
+  await texts(page).nth(2).click()
+  const edit = page.getByLabel('Edit task')
+  await edit.evaluate((el: HTMLTextAreaElement) => el.select())
+  await page.keyboard.press('Enter')
+  await expect(texts(page).nth(2)).toHaveText('Selected.')
+  await texts(page).nth(1).click()
+  await edit.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(1, 1))
+  await page.keyboard.type('x')
+  await page.keyboard.press('Enter')
+  await expect(texts(page).nth(1)).toHaveText('Axb.')
+})
+
 // A finger on the screen. Safari's engine on a Mac can't make real touch events.
 async function finger(page: Page, moves: [number, number][], lift = true) {
   await page.evaluate(

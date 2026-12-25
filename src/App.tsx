@@ -4,7 +4,7 @@ import { cleanKey, deriveFrom, forgetLock, loadLock, saveLock, setLock } from '.
 import * as store from './data'
 import { KeyInput } from './KeyInput'
 import { auth } from './firebase'
-import { rowKeys, useOnline, useRoute, useShortcuts, useTaskArrows, useToday } from './hooks'
+import { rowKeys, useOnline, useRoute, useShortcuts, useOutline, useTaskArrows, useToday } from './hooks'
 import {
   addDays,
   backupText,
@@ -227,8 +227,9 @@ function Main({ uid }: { uid: string }) {
   const goDay = (d: string) => go(d > today ? `day/${d}` : 'day')
 
   useTaskArrows()
+  useOutline()
   useShortcuts({
-    n: () => document.querySelector<HTMLElement>('main .add input')?.focus(),
+    n: () => document.querySelector<HTMLElement>('main .add textarea')?.focus(),
     t: () => go(route.page === 'day' ? 'day' : ''),
     '/': () => setOpen({ sheet: 'search' }),
     '?': () => setOpen({ sheet: 'shortcuts' }),
@@ -859,6 +860,22 @@ function Main({ uid }: { uid: string }) {
       {open?.sheet === 'everyday' && (
         <Sheet title="Daily" onClose={close} wide>
           <p className="sheet-text">These come back on their own. Tap the schedule under a task to change when.</p>
+          <div className="new-daily">
+            <AddForm
+              label="Add a daily task"
+              place="daily"
+              onAdd={(items) => {
+                const place = addTo ? { categoryId: addTo } : {}
+                added(items, store.addEveryday(items, repeating, place), place)
+              }}
+            />
+            {categories.length > 0 && (
+              <label className="add-to">
+                Add to
+                <CategoryMenu label="Category for new tasks" value={addTo} categories={categories} onChange={setPicked} />
+              </label>
+            )}
+          </div>
           <DragArea onDropInto={recategorize}>
             {/* Stays when empty, so a task can be dragged back out of its category. */}
             {(groups[0]!.tasks.length > 0 || categories.length > 0) && (
@@ -902,20 +919,6 @@ function Main({ uid }: { uid: string }) {
               }}
             </Sortable>
           </DragArea>
-          <AddForm
-            label="Add a daily task"
-            place="daily"
-            onAdd={(items) => {
-              const place = addTo ? { categoryId: addTo } : {}
-              added(items, store.addEveryday(items, repeating, place), place)
-            }}
-          />
-          {categories.length > 0 && (
-            <label className="add-to">
-              Add to
-              <CategoryMenu label="Category for new tasks" value={addTo} categories={categories} onChange={setPicked} />
-            </label>
-          )}
           <div className="new-category">
             <AddForm
               label="New category"

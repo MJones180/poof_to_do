@@ -765,7 +765,10 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   await addEveryday(page, 'water')
   await page.locator('h1').click()
   const press = (...keys: string[]) => keys.reduce((p, k) => p.then(() => page.keyboard.press(k)), Promise.resolve())
-  const on = (text: string) => expect(page.locator('.text:focus')).toHaveText(text)
+  const on = async (text: string) => {
+    await expect(page.locator('.text:focus')).toHaveText(text)
+    await expect(page.locator('[data-on] > .text')).toHaveText(text) // and it's outlined
+  }
   await press('ArrowDown')
   await on('Water.')
   await press('ArrowUp') // already at the top
@@ -820,9 +823,9 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   await page.getByRole('button', { name: 'Edit daily tasks' }).click()
   await page.getByLabel('New category').focus()
   await press('ArrowUp')
-  await expect(page.getByLabel('Add a daily task')).toBeFocused()
-  await press('ArrowUp')
   await expect(page.getByRole('dialog').locator('.text:focus')).toHaveText('Water.')
+  await press('ArrowUp')
+  await expect(page.getByLabel('Add a daily task')).toBeFocused()
 })
 
 const press = async (page: Page, ...keys: string[]) => {
@@ -835,7 +838,10 @@ test('the outlined task: type to edit, delete, indent, reorder, move', async ({ 
   await add(page, 'one', 'two', 'three', 'www.example.com')
   await expect(texts(page)).toHaveCount(4)
   await page.locator('h1').click()
-  const on = (text: string) => expect(page.locator('.text:focus')).toHaveText(text)
+  const on = async (text: string) => {
+    await expect(page.locator('.text:focus')).toHaveText(text)
+    await expect(page.locator('[data-on] > .text')).toHaveText(text) // and it's outlined
+  }
 
   // Every letter goes in, shortcuts like N and T included, and the period stays last.
   await press(page, 'ArrowDown')

@@ -90,7 +90,7 @@ export function useShortcuts(actions: Record<string, () => void>) {
       const field = (e.target as Element).closest?.<HTMLInputElement>('input, textarea')
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
         // While there's text in a box, this undoes the typing instead.
-        if (field && (field.value || field.tagName === 'TEXTAREA')) return
+        if (field && (field.value || field.closest('.slide'))) return
         const dialog = document.querySelector('dialog[open]')
         if (dialog && !dialog.querySelector('.toast-area')) return
         e.preventDefault()
@@ -138,7 +138,7 @@ export function rowKeys(actions: {
       // Holding the key down must not clear the whole list.
       if (e.repeat) return e.preventDefault()
       return run(() => {
-        const stops = [...document.querySelectorAll<HTMLElement>('main .slide .text, main .add input')]
+        const stops = [...document.querySelectorAll<HTMLElement>('main .slide .text, main .add :is(input, textarea)')]
         if (!actions.asks) stops[stops.indexOf(text) + 1]?.focus()
         actions.onDelete!()
       })
@@ -162,7 +162,7 @@ export function useTaskArrows() {
       const target = e.target as HTMLElement
       if (target instanceof HTMLSelectElement) return
       const inTask = target.closest('.slide')?.querySelector<HTMLElement>('.text')
-      const here = inTask ?? target.closest<HTMLElement>('.add input, .found button')
+      const here = inTask ?? target.closest<HTMLElement>('.add :is(input, textarea), .found button')
       if (target.closest('.grip') || (!here && target.closest('input, textarea'))) return
       if (target instanceof HTMLTextAreaElement) {
         // In a task that wraps, the arrows move between its lines first.
@@ -171,7 +171,7 @@ export function useTaskArrows() {
         if (wraps && target.selectionStart !== (by < 0 ? 0 : target.value.length)) return
       }
       const root = document.querySelector('dialog[open]') ?? document.querySelector('main')
-      const stops = [...(root?.querySelectorAll<HTMLElement>('.slide .text, .add input, .found button') ?? [])]
+      const stops = [...(root?.querySelectorAll<HTMLElement>('.slide .text, .add :is(input, textarea), .found button') ?? [])]
       let next: number
       if (here) next = stops.indexOf(here) + by
       else if (last && !last.el.isConnected && last.page === location.hash) next = by > 0 ? last.index : last.index - 1
@@ -185,5 +185,39 @@ export function useTaskArrows() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
+  }, [])
+}
+
+// Outlines the task you're on with the keyboard. Browsers disagree on when to show focus
+// (:focus-visible), so the row is marked here instead.
+export function useOutline() {
+  useEffect(() => {
+    let keys = false
+    const clear = () => document.querySelectorAll('[data-on]').forEach((row) => row.removeAttribute('data-on'))
+    const mark = () => {
+      clear()
+      const text = document.activeElement
+      if (keys && text?.matches('.text')) text.closest('.slide, .category-head')?.setAttribute('data-on', '')
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      keys = true
+      mark()
+    }
+    const onPress = () => {
+      keys = false
+      clear()
+    }
+    // First in line, so the mark is ready when a key then moves the focus.
+    document.addEventListener('keydown', onKey, true)
+    document.addEventListener('pointerdown', onPress, true)
+    document.addEventListener('focusin', mark)
+    document.addEventListener('focusout', clear)
+    return () => {
+      document.removeEventListener('keydown', onKey, true)
+      document.removeEventListener('pointerdown', onPress, true)
+      document.removeEventListener('focusin', mark)
+      document.removeEventListener('focusout', clear)
+    }
   }, [])
 }
