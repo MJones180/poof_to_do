@@ -460,8 +460,8 @@ function Main({ uid }: { uid: string }) {
         )}
       </section>
       <section aria-label="Tasks">
-        {/* A later day with nothing on it isn't finished, just empty. */}
-        {!daily.length && day === today && !waiting && <p className="finished">All tasks finished</p>}
+        {/* Only once the daily ones are cleared too. A later day with nothing on it isn't finished, just empty. */}
+        {!daily.length && !everyday.length && day === today && !waiting && <p className="finished">All tasks finished</p>}
         <TaskList
           list={`day:${day}`}
           tasks={daily}

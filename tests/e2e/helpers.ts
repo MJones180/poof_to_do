@@ -182,3 +182,49 @@ export async function openMove(scope: Scope, text: string) {
 export async function openSchedule(page: Page, task: string) {
   await page.getByRole('button', { name: `When: ${task}` }).click()
 }
+
+// WebKit's simulated mouse sometimes lands far to the side. Only a drag whose pointer really was
+// where it was aimed says anything about the app, so every step is checked before letting go. A drag
+// that went astray is cancelled and tried again; one that was on target is never repeated.
+class Missed extends Error {}
+type Mouse = { press: (x: number, y: number) => Promise<void>; move: (x: number, y: number, steps?: number) => Promise<void> }
+export async function aimedDrag(page: Page, steps: (mouse: Mouse) => Promise<void>) {
+  await page.evaluate(() => {
+    const w = window as unknown as { at?: number[] }
+    if (!w.at)
+      for (const t of ['pointerdown', 'pointermove'])
+        addEventListener(t, (e) => (w.at = [(e as PointerEvent).clientX, (e as PointerEvent).clientY]), true)
+    w.at = []
+  })
+  const check = async (x: number, y: number) => {
+    await page.waitForTimeout(100)
+    const got = await page.evaluate(() => (window as unknown as { at: number[] }).at)
+    if (!(Math.abs(got[0]! - x) < 3 && Math.abs(got[1]! - y) < 3)) throw new Missed()
+  }
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await steps({
+        async press(x, y) {
+          await page.mouse.move(x, y)
+          await check(x, y)
+          await page.mouse.down()
+          await check(x, y)
+        },
+        async move(x, y, steps = 10) {
+          await page.mouse.move(x, y, { steps })
+          await check(x, y)
+        },
+      })
+      await page.waitForTimeout(100)
+      await page.mouse.up()
+      await page.waitForTimeout(150)
+      return
+    } catch (e) {
+      if (!(e instanceof Missed) || attempt === 8) throw e
+      console.log(`simulated mouse missed (attempt ${attempt})`)
+      await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })))
+      await page.mouse.up()
+      await page.waitForTimeout(500)
+    }
+  }
+}

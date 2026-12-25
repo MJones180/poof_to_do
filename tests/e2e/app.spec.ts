@@ -2,6 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { newKey } from '../../src/crypto'
 import {
+  aimedDrag,
   add,
   addEveryday,
   closeSheet,
@@ -363,39 +364,15 @@ test('the main page shows Today and every collection, ready to use', async ({ pa
 
 const region = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}\\.?$`) })
 async function dragTo(page: Page, name: string, target: Locator, at: 'top' | 'middle' | 'end' = 'middle') {
-  await page.evaluate(() => {
-    const w = window as unknown as { at?: number[] }
-    if (!w.at)
-      for (const t of ['pointerdown', 'pointermove'])
-        addEventListener(t, (e) => (w.at = [(e as PointerEvent).clientX, (e as PointerEvent).clientY]), true)
-    w.at = []
-  })
-  // WebKit's simulated mouse sometimes lands far to the side. Only a drag whose pointer
-  // really was where it was aimed says anything about the app, so check before letting go.
-  const landed = async (x: number, y: number) => {
-    const got = await page.evaluate(() => (window as unknown as { at: number[] }).at)
-    return Math.abs(got[0]! - x) < 3 && Math.abs(got[1]! - y) < 3
-  }
-  for (let attempt = 1; ; attempt++) {
+  await aimedDrag(page, async (mouse) => {
     const a = (await page.getByRole('button', { name: `Reorder ${name}` }).boundingBox())!
     const b = (await target.boundingBox())!
-    const from = [a.x + a.width / 2, a.y + a.height / 2] as const
-    const to = [b.x + b.width / 2, b.y + (at === 'top' ? 6 : at === 'end' ? b.height - 12 : b.height / 2)] as const
-    await page.mouse.move(...from)
-    await page.mouse.down()
-    let good = await landed(...from)
-    await page.mouse.move(from[0] + 8, from[1], { steps: 3 })
-    await page.mouse.move(...to, { steps: 10 })
-    await page.waitForTimeout(150)
-    good &&= await landed(...to)
-    if (!good) await page.keyboard.press('Escape')
-    await page.mouse.up()
-    await page.waitForTimeout(150)
-    if (good) return
-    console.log(`simulated mouse missed (attempt ${attempt})`)
-    if (attempt === 5) throw new Error('The simulated mouse kept missing')
-    await page.waitForTimeout(500)
-  }
+    const x = a.x + a.width / 2
+    const y = a.y + a.height / 2
+    await mouse.press(x, y)
+    await mouse.move(x + 8, y, 3)
+    await mouse.move(b.x + b.width / 2, b.y + (at === 'top' ? 6 : at === 'end' ? b.height - 12 : b.height / 2))
+  })
 }
 
 test('dragging onto a day box and between lists', async ({ page, isMobile }) => {
@@ -467,10 +444,19 @@ test('says when everything is finished', async ({ page }) => {
   await page.screenshot({ path: `test-results/shots/${test.info().project.name}-finished.png` })
   await page.getByRole('button', { name: 'Undo' }).last().click()
   await expect(tasksDone).toHaveCount(0)
+  // With a daily task still to do, clearing the others isn't everything.
+  await addEveryday(page, 'stretch')
+  await del(page, 'one')
+  await expect(texts(page)).toHaveCount(0)
+  await expect(everyday(page).locator('.text')).toHaveText(['Stretch.'])
+  await expect(dailyDone.or(tasksDone)).toHaveCount(0)
+  await del(page, 'stretch', 'Delete for this day')
+  await expect(dailyDone).toBeVisible()
+  await expect(tasksDone).toBeVisible()
   // Tomorrow is a fresh start: the everyday task is back, and an empty list isn't "finished".
   await page.getByRole('link', { name: 'Days' }).click()
   await openTomorrow(page)
-  await expect(everyday(page).locator('.text')).toHaveText(['Water.'])
+  await expect(everyday(page).locator('.text')).toHaveText(['Water.', 'Stretch.'])
   await expect(dailyDone.or(tasksDone)).toHaveCount(0)
 })
 

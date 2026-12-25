@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { closeSheet, del, device, editEveryday, everyday, openSchedule, server, signIn, synced, test } from './helpers'
+import { aimedDrag, closeSheet, del, device, editEveryday, everyday, openSchedule, server, signIn, synced, test } from './helpers'
 
 const popup = (page: Page) => page.getByRole('dialog', { name: 'Daily' })
 const group = (page: Page, name: string) => popup(page).getByRole('region', { name, exact: true })
@@ -90,21 +90,16 @@ test('dragging a daily task into another category', async ({ page, isMobile }) =
   await type(page, 'Add a daily task', 'floss')
   await expect(words(page, 'Evening')).toHaveText(['Floss.'])
   await page.waitForTimeout(400)
-  const move = async (task: string, onto: string) => {
-    const from = page.getByRole('button', { name: `Reorder ${task}` })
-    await from.scrollIntoViewIfNeeded()
-    const a = (await from.boundingBox())!
-    const target =
-      onto === 'none' ? page.getByText('Drag here for no category') : page.getByRole('button', { name: `Reorder ${onto}` })
-    const b = (await target.boundingBox())!
-    await page.mouse.move(a.x + 15, a.y + 20)
-    await page.mouse.down()
-    await page.mouse.move(a.x + 15, a.y + 30, { steps: 3 })
-    await page.mouse.move(b.x + 15, b.y + 4, { steps: 10 })
-    await page.waitForTimeout(150)
-    await page.mouse.up()
-    await page.waitForTimeout(150)
-  }
+  const move = (task: string, onto: string) =>
+    aimedDrag(page, async (mouse) => {
+      const a = (await page.getByRole('button', { name: `Reorder ${task}` }).boundingBox())!
+      const target =
+        onto === 'none' ? page.getByText('Drag here for no category') : page.getByRole('button', { name: `Reorder ${onto}` })
+      const b = (await target.boundingBox())!
+      await mouse.press(a.x + 15, a.y + 20)
+      await mouse.move(a.x + 15, a.y + 30, 3)
+      await mouse.move(b.x + 15, b.y + 4)
+    })
   await move('Water.', 'Floss.')
   await expect(words(page, 'Evening')).toHaveText(['Water.', 'Floss.'])
   await expect(words(page, 'Morning')).toHaveText(['Walk.'])
@@ -138,18 +133,18 @@ test('in a long popup, dragging to the edge scrolls to the spot for no category'
   await from.scrollIntoViewIfNeeded()
   const spot = page.getByText('Drag here for no category')
   await expect(spot).not.toBeInViewport()
-  const a = (await from.boundingBox())!
-  const box = (await popup(page).boundingBox())!
-  await page.mouse.move(a.x + 15, a.y + 20)
-  await page.mouse.down()
-  await page.mouse.move(a.x + 15, a.y + 10, { steps: 3 })
-  await page.mouse.move(a.x + 15, box.y + 30, { steps: 10 })
-  await expect(spot).toBeInViewport({ ratio: 1 })
-  await page.waitForTimeout(600)
-  const b = (await spot.boundingBox())!
-  await page.mouse.move(b.x + 40, b.y + 25, { steps: 5 })
-  await page.waitForTimeout(150)
-  await page.mouse.up()
+  await aimedDrag(page, async (mouse) => {
+    await from.scrollIntoViewIfNeeded()
+    const a = (await from.boundingBox())!
+    const box = (await popup(page).boundingBox())!
+    await mouse.press(a.x + 15, a.y + 20)
+    await mouse.move(a.x + 15, a.y + 10, 3)
+    await mouse.move(a.x + 15, box.y + 30)
+    await expect(spot).toBeInViewport({ ratio: 1 })
+    await page.waitForTimeout(600)
+    const b = (await spot.boundingBox())!
+    await mouse.move(b.x + 40, b.y + 25, 5)
+  })
   await expect(words(page, 'No category')).toHaveText(['Six.'])
 })
 
