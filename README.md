@@ -4,6 +4,28 @@ A to-do app for a few people, each with their own private list. Tasks are create
 
 Live at https://poof.mjones.page, on Firebase Hosting. Pushing here doesn't update it: run `npm run deploy` too.
 
+## Install the app
+
+There's nothing to download from a store. Safari installs it from the website, with its own icon and window. It works offline and updates itself.
+
+**iPhone**
+
+1. Open https://poof.mjones.page in Safari.
+2. Tap the Share button, then **Add to Home Screen**. It may be further down the list, or behind a "more" button.
+3. Tap **Add**, then open Poof from its new icon.
+
+**Mac** (macOS Sonoma 14 or later)
+
+1. Open https://poof.mjones.page in Safari.
+2. Choose **File > Add to Dock**, then click **Add**.
+3. Open Poof from the Dock.
+
+The installed app may ask for your key, even if you're already signed in on the website. Open it once while online before relying on it offline.
+
+To remove it, delete the icon on iPhone, or delete Poof from the Applications folder in your home folder on a Mac. Let it finish syncing first: changes that haven't synced are lost.
+
+## Code
+
 - `src/theme.css`: every color, font and shape, taken from mjones.page
 - `src/logic.ts`: dates, rollover and ordering
 - `src/dnd.tsx`: dragging within and between lists
