@@ -36,9 +36,8 @@
   --point: color-mix(in srgb, var(--accent) 8%, transparent);
   --range: color-mix(in srgb, var(--accent) 24%, var(--light-2));
   --scrim: var(--dark-2);
-  /* Thin outlines, since white and the pale blue are hard to tell apart. */
-  --line: color-mix(in srgb, var(--accent) 38%, var(--light-2));
-  --line-strong: color-mix(in srgb, var(--accent) 80%, var(--light-2));
+  /* The thin outline around the site's white boxes */
+  --line: inset 0 0 0 1px var(--accent);
 
   --heading: Quicksand, system-ui, sans-serif;
   --body: Roboto, system-ui, sans-serif;
