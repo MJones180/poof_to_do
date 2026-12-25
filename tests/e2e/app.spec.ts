@@ -362,6 +362,52 @@ test('the main page shows Today and every collection, ready to use', async ({ pa
   await expect(page.getByRole('region', { name: 'Ideas' }).locator('.text')).toHaveText(['Dune.', 'Sequel.'])
 })
 
+test('a collection can be collapsed, on every device, without touching its tasks', async ({ browser, contextOptions }) => {
+  const [a, b] = await Promise.all([device(browser, contextOptions), device(browser, contextOptions)])
+  for (const c of ['Books', 'Ideas']) {
+    await a.getByLabel('New collection').fill(c)
+    await a.keyboard.press('Enter')
+  }
+  const card = (page: Page, name: string) => page.getByRole('region', { name: `${name}.`, exact: true })
+  for (const [box, words] of [
+    ['Books', 'dune'],
+    ['Books', 'emma'],
+    ['Ideas', 'kite'],
+  ] as const) {
+    await a.getByLabel(`Add to ${box}`).fill(words)
+    await a.keyboard.press('Enter')
+  }
+  await expect(card(b, 'Books').locator('.text')).toHaveText(['Dune.', 'Emma.'])
+
+  await a.getByRole('button', { name: 'Collapse: Books.' }).click()
+  for (const p of [a, b]) {
+    await expect(card(p, 'Books').locator('.text')).toHaveCount(0)
+    await expect(card(p, 'Books').getByLabel('Add to Books')).toHaveCount(0)
+    await expect(card(p, 'Books').locator('h2 small')).toHaveText('2')
+    await expect(card(p, 'Ideas').locator('.text')).toHaveText(['Kite.'])
+  }
+  await a.waitForTimeout(400)
+  await a.getByRole('heading', { name: 'Ideas.' }).scrollIntoViewIfNeeded()
+  await a.screenshot({ path: `test-results/shots/${test.info().project.name}-collapsed.png` })
+  await synced(a)
+  expect((await server('collectionTasks')).map((t) => t.text).sort()).toEqual(['Dune.', 'Emma.', 'Kite.'])
+
+  // Still collapsed on the Collections page and after reopening. Its own page shows everything.
+  await a.getByRole('link', { name: 'Collections' }).click()
+  await expect(a.getByRole('button', { name: 'Expand: Books.' })).toBeVisible()
+  await a.reload()
+  await expect(a.getByRole('button', { name: 'Expand: Books.' })).toBeVisible()
+  await card(a, 'Books').getByRole('link', { name: 'Books.' }).click()
+  await expect(a.locator('main .tasks .text')).toHaveText(['Dune.', 'Emma.'])
+
+  // Something moved in shows up in the count, and opening it brings everything back.
+  await openMove(card(b, 'Ideas'), 'Kite')
+  await b.getByRole('dialog').getByRole('button', { name: 'Books' }).click()
+  await expect(card(b, 'Books').locator('h2 small')).toHaveText('3')
+  await b.getByRole('button', { name: 'Expand: Books.' }).click()
+  await expect(card(b, 'Books').locator('.text')).toHaveText(['Dune.', 'Emma.', 'Kite.'])
+})
+
 const region = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}\\.?$`) })
 async function dragTo(page: Page, name: string, target: Locator, at: 'top' | 'middle' | 'end' = 'middle') {
   await aimedDrag(page, async (mouse) => {

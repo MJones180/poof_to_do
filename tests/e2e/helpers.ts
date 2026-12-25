@@ -59,17 +59,15 @@ export async function synced(page: Page) {
   await expect(page.locator('.sync > span')).toHaveCount(0)
 }
 export async function drag(page: Page, name: string, onto: string) {
-  const a = (await page.getByRole('button', { name: `Reorder ${name}` }).boundingBox())!
-  const b = (await page.getByRole('button', { name: `Reorder ${onto}` }).boundingBox())!
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 + 8, { steps: 3 })
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 })
-  // The drop target is one screen refresh behind the pointer; hands pause longer than this.
-  await page.waitForTimeout(100)
-  await page.mouse.up()
-  // dnd-kit clears the text cursor for 50 ms after a drop; no person types that soon.
-  await page.waitForTimeout(100)
+  await aimedDrag(page, async (mouse) => {
+    const a = (await page.getByRole('button', { name: `Reorder ${name}` }).boundingBox())!
+    const b = (await page.getByRole('button', { name: `Reorder ${onto}` }).boundingBox())!
+    const x = a.x + a.width / 2
+    const y = a.y + a.height / 2
+    await mouse.press(x, y)
+    await mouse.move(x, y + 8, 3)
+    await mouse.move(b.x + b.width / 2, b.y + b.height / 2, 8)
+  })
 }
 export const jump = async (page: Page, when: Date) => {
   await page.clock.setSystemTime(when)

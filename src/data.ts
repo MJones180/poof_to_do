@@ -218,6 +218,10 @@ export function setFolded(kind: 'dailyTasks' | 'collectionTasks', id: string, fo
   send(updateDoc(ref(kind, id), { folded }))
 }
 
+export function setCollapsed(id: string, collapsed: boolean) {
+  send(updateDoc(ref('collections', id), { collapsed }))
+}
+
 // Changes only the fields given, so edits made to the rest elsewhere are kept.
 export type Patch = { id: string } & Record<string, unknown>
 export function patch(kind: OrderedKind, patches: Patch[]) {

@@ -251,7 +251,11 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 .collections { display: grid; gap: 20px; }
 .unfiled { margin-top: 20px; }
 .collections > .row > .grip { position: absolute; z-index: 1; top: 25px; left: 18px; }
-.collections h2 { padding-left: 30px; margin-bottom: 14px; font-size: 24px; }
+.collections h2 { display: flex; align-items: center; padding-left: 30px; margin-bottom: 14px; font-size: 24px; }
+.collections h2 .fold { height: 32px; margin-block: -3px; }
+.collections h2 .name { min-width: 0; }
+.collections h2 small { flex: none; margin-left: 12px; padding: 5px 10px; border-radius: 12px; background: var(--tint); color: var(--link); font: 700 14px/1 var(--heading); letter-spacing: 0; }
+.collections h2.collapsed { margin-bottom: 0; }
 .unfiled h2 { padding-left: 0; }
 .name { display: block; }
 .name:hover { color: var(--accent); }

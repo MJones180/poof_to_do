@@ -535,14 +535,27 @@ function Main({ uid }: { uid: string }) {
       onMove={openMove}
     />
   )
-  const collectionCard = (id: string, name: string) => (
+  // Collapsing only hides the list here. Its own page always shows everything.
+  const collectionCard = (id: string, name: string, collapsed?: boolean) => (
     <DropCard list={`collection:${id}`} disabled={id === UNFILED} label={name}>
-      <h2>
+      <h2 className={collapsed ? 'collapsed' : undefined}>
+        {id !== UNFILED && (
+          <button
+            className="fold"
+            type="button"
+            aria-expanded={!collapsed}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'}: ${name}`}
+            onClick={() => store.setCollapsed(id, !collapsed)}
+          >
+            <Icon name="fold" />
+          </button>
+        )}
         <a className="name" href={`#/collections/${id}`}>
           {name}
         </a>
+        {collapsed && tasksIn(id).length > 0 && <small title="Tasks hidden">{tasksIn(id).length}</small>}
       </h2>
-      {collectionList(id, `Add to ${name.replace(/\.$/, '')}`)}
+      {!collapsed && collectionList(id, `Add to ${name.replace(/\.$/, '')}`)}
     </DropCard>
   )
   const collectionCards = (
@@ -557,7 +570,7 @@ function Main({ uid }: { uid: string }) {
         {(c, handle) => (
           <>
             {handle}
-            {collectionCard(c.id, c.name)}
+            {collectionCard(c.id, c.name, c.collapsed)}
           </>
         )}
       </Sortable>

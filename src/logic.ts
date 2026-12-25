@@ -15,7 +15,7 @@ export type EverydayTask = Ordered & Repeat & { text: string; categoryId?: strin
 // A heading that daily tasks can sit under. It lives on its own, whatever happens to them.
 export type Category = Ordered & { name: string }
 export type Dismissal = { id: string; everydayTaskId: string; date: string }
-export type Collection = Ordered & { name: string }
+export type Collection = Ordered & { name: string; collapsed?: boolean }
 export type CollectionTask = Ordered & { text: string; collectionId: string }
 
 // Dates are local-time YYYY-MM-DD strings, so they compare correctly as text.
@@ -52,15 +52,15 @@ export function longDate(key: string, today: string): string {
   })
 }
 
-// Every task and collection name starts with a capital and ends with one period, or with its own ? or !
+// Every task and collection name starts with a capital and ends with one period, or with its own ? ! or :
 export function tidy(text: string): string {
   const words = capital(
     text
       .trim()
       .replace(/\s+\.$/, '.')
-      .replace(/([?!])\.$/, '$1'),
+      .replace(/([?!:])\.$/, '$1'),
   )
-  return /[.…?!]$/.test(words) ? words : `${words}.`
+  return /[.…?!:]$/.test(words) ? words : `${words}.`
 }
 
 export function capital(text: string): string {

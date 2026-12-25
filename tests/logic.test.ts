@@ -29,8 +29,19 @@ const task = (id: string, date: string, order = 1) => ({ id, text: id, date, ord
 
 it('adds a period only when there isn’t one', () => {
   expect(['a', 'a.', ' a ', 'a. ', 'a...', 'a…'].map(tidy)).toEqual(['A.', 'A.', 'A.', 'A.', 'A...', 'A…'])
-  // Nor after a question or exclamation mark, including ones saved with a period before.
-  expect(['a?', 'a!', 'a?!', 'a?.', 'a! .', 'a?...', 'a? b'].map(tidy)).toEqual(['A?', 'A!', 'A?!', 'A?', 'A!', 'A?...', 'A? b.'])
+  // Nor after a question mark, exclamation mark or colon, including ones saved with a period before.
+  expect(['a?', 'a!', 'a?!', 'a?.', 'a! .', 'a?...', 'a? b', 'a:', 'a:.', 'a: b'].map(tidy)).toEqual([
+    'A?',
+    'A!',
+    'A?!',
+    'A?',
+    'A!',
+    'A?...',
+    'A? b.',
+    'A:',
+    'A:',
+    'A: b.',
+  ])
 })
 
 it('reads pasted lists however they were indented', () => {
