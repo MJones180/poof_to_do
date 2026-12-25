@@ -12,7 +12,8 @@ There's nothing to download from a store. Safari installs it from the website, w
 
 1. Open https://poof.mjones.page in Safari.
 2. Tap the Share button, then **Add to Home Screen**. It may be further down the list, or behind a "more" button.
-3. Tap **Add**, then open Poof from its new icon.
+3. If you see an **Open as Web App** switch, leave it **on**. That gives Poof its own full-screen window. Turned off, the icon is only a bookmark that opens a Safari tab.
+4. Tap **Add**, then open Poof from its new icon.
 
 **Mac** (macOS Sonoma 14 or later)
 

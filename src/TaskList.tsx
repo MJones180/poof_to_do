@@ -17,6 +17,9 @@ import { Icon, isDoubleTap, poof } from './ui'
 
 const SWIPE = 72
 
+// The browser's own spelling help. Single-line boxes only get it when asked.
+export const SPELLING = { spellCheck: true, autoCorrect: 'on', autoCapitalize: 'sentences' }
+
 // On touch screens a row slides: left to delete, right to move.
 export function Slide(props: {
   onLeft?: () => void
@@ -187,6 +190,7 @@ export function AddForm(props: {
         aria-label={label}
         enterKeyHint="done"
         autoComplete="off"
+        {...SPELLING}
       />
       {nested && (
         <>
@@ -354,6 +358,7 @@ export function TaskText(props: {
         rows={1}
         value={draft}
         enterKeyHint="done"
+        {...SPELLING}
         autoFocus
         onFocus={(e) => e.target.setSelectionRange(caret.current, caret.current)}
         onBlur={save}

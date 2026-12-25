@@ -82,9 +82,9 @@ for (const first of ['a', 'b'] as const) {
 
     const [early, late] = first === 'a' ? [a, b] : [b, a]
     await offline(early, false)
-    await expect(early.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
+    await expect(early.locator('.sync[data-pending], .sync .offline')).toHaveCount(0, { timeout: 25_000 })
     await offline(late, false)
-    await expect(late.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
+    await expect(late.locator('.sync[data-pending], .sync .offline')).toHaveCount(0, { timeout: 25_000 })
     const want = ['Both-move', 'Bystander', 'Day-or-list', 'Delete-vs-move', 'New-a', 'New-b', 'Reordered']
     await expect.poll(names).toEqual(want)
     for (const p of [a, b]) await expect(texts(p)).toHaveCount(4)
@@ -113,9 +113,9 @@ test('offline edits and moves of the same task both survive', async ({ browser, 
   await moveTo(b, 'change-kind', 'Books')
   await moveTo(b, 'moved-after-delete', 'Tomorrow')
   await offline(b, false)
-  await expect(b.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
+  await expect(b.locator('.sync[data-pending], .sync .offline')).toHaveCount(0, { timeout: 25_000 })
   await offline(a, false)
-  await expect(a.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
+  await expect(a.locator('.sync[data-pending], .sync .offline')).toHaveCount(0, { timeout: 25_000 })
   // a's delete reached the server last, so it wins; the edits are kept wherever the tasks went.
   await expect.poll(names).toEqual(['Change-kind edited', 'Stay-kind edited'])
   expect((await server('collectionTasks')).map((t) => t.text)).toEqual(['Change-kind edited.'])
@@ -131,7 +131,7 @@ test('a move brings back a task deleted elsewhere, words included', async ({ bro
   await del(a, 'keep me')
   await synced(a)
   await offline(b, false)
-  await expect(b.locator('.sync > span')).toHaveCount(0, { timeout: 25_000 })
+  await expect(b.locator('.sync[data-pending], .sync .offline')).toHaveCount(0, { timeout: 25_000 })
   await openTomorrow(a)
   await expect(texts(a)).toHaveText(['Keep me.'])
 })
@@ -392,7 +392,7 @@ for (let n = 1; n <= SEEDS; n++) {
       await p.evaluate(() => {
         location.hash = '#/'
       })
-      await expect(p.locator('.sync > span')).toHaveCount(0, { timeout: 30_000 })
+      await expect(p.locator('.sync[data-pending], .sync .offline')).toHaveCount(0, { timeout: 30_000 })
     }
     // Bring out everything that's folded, so the lists can be compared in full.
     for (;;) {

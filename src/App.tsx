@@ -42,7 +42,7 @@ import {
   type Repeat,
 } from './logic'
 import { depth, DragArea, DropCard, level, Sortable, useDropZone } from './dnd'
-import { AddForm, DeleteButton, IndentButtons, Slide, TaskList, TaskText } from './TaskList'
+import { SPELLING, AddForm, DeleteButton, IndentButtons, Slide, TaskList, TaskText } from './TaskList'
 import { Calendar, Icon, Sheet } from './ui'
 
 export function App() {
@@ -1279,16 +1279,25 @@ function Unsynced() {
   )
 }
 
+// Being offline is spelled out in the header. Syncing is a small wheel in the corner of the screen.
 function SyncStatus() {
   const online = useOnline()
   const pending = store.usePending()
-  if (online && !pending) return <span className="sync" role="status" />
+  const syncing = online && pending
+  // Most syncs take a blink, so the wheel stays long enough to be seen.
+  const [wheel, setWheel] = useState(syncing)
+  useEffect(() => {
+    if (syncing) return setWheel(true)
+    const timer = setTimeout(setWheel, online ? 700 : 0, false)
+    return () => clearTimeout(timer)
+  }, [syncing, online])
   return (
-    <span className="sync" role="status">
-      <span key={String(online)} className={online ? 'waiting' : 'offline'}>
-        {online ? 'Syncing' : pending ? 'Offline, will sync' : 'Offline'}
+    <>
+      <span className="sync" role="status" data-pending={pending || undefined}>
+        {!online && <span className="offline">{pending ? 'Offline, will sync' : 'Offline'}</span>}
       </span>
-    </span>
+      {wheel && <span className="syncing" role="img" aria-label="Syncing" title="Syncing" />}
+    </>
   )
 }
 
@@ -1320,6 +1329,7 @@ function CollectionTitle({
         <input
           className="rename"
           aria-label="Collection name"
+          {...SPELLING}
           autoFocus
           value={draft}
           onChange={(e) => setDraft(e.target.value)}

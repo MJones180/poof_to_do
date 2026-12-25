@@ -122,6 +122,67 @@ test('rollover: once each, on both devices, after days away', async ({ browser, 
   await expect(everyday(b).locator('.text')).toHaveText(['Stretch.'])
 })
 
+test('a message about a long task fits the screen', async ({ page }) => {
+  await signIn(page)
+  await add(page, `long ${'and longer '.repeat(12)}`)
+  await expect(texts(page)).toHaveCount(1)
+  await del(page, 'long and')
+  const undo = page.getByRole('button', { name: 'Undo' })
+  await expect(undo).toBeInViewport({ ratio: 1 })
+  const box = (await page.locator('.toast').boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  await page.waitForTimeout(300)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-toast.png` })
+  await undo.click()
+  await expect(texts(page)).toHaveCount(1)
+})
+
+test('a wheel turns in the corner while syncing, and spelling help is on', async ({ page, isMobile }) => {
+  await signIn(page)
+  const wheel = page.getByRole('img', { name: 'Syncing' })
+  await synced(page)
+  await expect(wheel).toHaveCount(0)
+  // Hold the server's answer back. WebKit doesn't let the test do that.
+  let open = () => {}
+  const held = new Promise<void>((done) => (open = done))
+  await page.route(/Firestore\/Write/, async (route) => {
+    if (!isMobile) await held
+    await route.continue().catch(() => {})
+  })
+  await add(page, 'slow')
+  await expect(wheel).toBeVisible()
+  await expect(texts(page)).toHaveText(['Slow.'])
+  await page.waitForTimeout(isMobile ? 250 : 1500)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-syncing.png` })
+  if (!isMobile) await expect(wheel).toBeVisible()
+  await expect(page.locator('.sync')).toHaveText('')
+  open()
+  await expect(wheel).toHaveCount(0, { timeout: 20_000 })
+  await expect.poll(async () => (await server('dailyTasks')).map((t) => t.text)).toEqual(['Slow.'])
+
+  // Even a quick one shows for a moment, and being offline is words instead.
+  await page.unroute(/Firestore\/Write/)
+  await add(page, 'quick')
+  await expect(wheel).toBeVisible()
+  await expect(wheel).toHaveCount(0, { timeout: 20_000 })
+  await page.context().setOffline(true)
+  await add(page, 'away')
+  await expect(page.locator('.sync')).toHaveText('Offline, will sync')
+  await expect(wheel).toHaveCount(0)
+  await page.context().setOffline(false)
+
+  const helped = async (box: Locator) => {
+    await expect(box).toHaveAttribute('spellcheck', 'true')
+    await expect(box).toHaveAttribute('autocorrect', 'on')
+    await expect(box).toHaveAttribute('autocapitalize', 'sentences')
+  }
+  await helped(page.getByLabel('Add a task'))
+  await helped(page.getByLabel('New collection'))
+  await texts(page).first().click()
+  await helped(page.getByLabel('Edit task'))
+})
+
 test('switches at midnight while open', async ({ page }) => {
   await signIn(page)
   await add(page, 'late')

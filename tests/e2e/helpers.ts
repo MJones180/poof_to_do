@@ -56,7 +56,7 @@ export async function add(page: Page, ...tasks: string[]) {
   }
 }
 export async function synced(page: Page) {
-  await expect(page.locator('.sync > span')).toHaveCount(0)
+  await expect(page.locator('.sync[data-pending], .sync .offline')).toHaveCount(0)
 }
 export async function drag(page: Page, name: string, onto: string) {
   await aimedDrag(page, async (mouse) => {

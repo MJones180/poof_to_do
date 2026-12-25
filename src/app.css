@@ -76,10 +76,9 @@ nav a[aria-current] { background: var(--surface); }
 .tools { display: flex; }
 .sync { margin-left: auto; font-size: 15px; white-space: nowrap; }
 .sync > span { display: flex; align-items: center; gap: 8px; animation: fade .3s both; }
-.sync > span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--primary-1); }
-.sync > .offline::before { background: none; border: 2px solid var(--link); }
-/* Quick syncs never flash the indicator. */
-.sync > .waiting { animation-delay: 1.5s; }
+.sync > span::before { content: ""; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--link); }
+.syncing { position: fixed; z-index: 1; right: 20px; bottom: calc(24px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--surface); box-shadow: var(--line); pointer-events: none; animation: fade .2s both; }
+.syncing::before { content: ""; width: 20px; height: 20px; border: 3px solid var(--range); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 
 /* Pages */
 main { flex: 1; padding-block: var(--gap); }
@@ -388,8 +387,8 @@ h3 + .choices { margin-top: 12px; }
 .suggest p { margin: 0 0 12px; overflow-wrap: anywhere; }
 
 /* Undo */
-.toast-area { position: fixed; z-index: 2; inset: auto 20px calc(24px + env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 8px; pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 24px; border-radius: 26px; background: var(--dark-1); color: var(--light-1); pointer-events: auto; animation: arrive .3s var(--ease); }
+.toast-area { position: fixed; z-index: 2; inset: auto 20px calc(24px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; pointer-events: none; }
+.toast { max-width: 100%; display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 4px 24px; border-radius: 26px; background: var(--dark-1); color: var(--light-1); pointer-events: auto; animation: arrive .3s var(--ease); }
 .toast span { max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast button { flex: none; min-height: 44px; margin-right: -20px; padding: 0 20px; border: 0; border-radius: var(--pill); background: var(--primary-1); color: var(--dark-2); font: 700 17px/1.4 var(--heading); transition: background-color .2s; }
 .toast button:hover { background: var(--light-2); }
@@ -422,6 +421,7 @@ h3 + .choices { margin-top: 12px; }
 
 @keyframes arrive { from { opacity: 0; translate: 0 8px; } }
 @keyframes peek { from { transform: translateY(100%); } }
+@keyframes spin { to { rotate: 1turn; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes dim { from { opacity: 0; } }
 
@@ -430,6 +430,11 @@ h3 + .choices { margin-top: 12px; }
   #root { width: calc(100% - 40px); }
   header { flex-wrap: wrap; justify-content: space-between; padding-top: 20px; }
   /* Sits in the gap below the header, so it never moves the page under a finger. */
+  /* Sits above any messages, which take up most of the width. */
+  .syncing { right: 12px; }
+  #root:has(.toast) .syncing { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  #root:has(.toast + .toast) .syncing { bottom: calc(144px + env(safe-area-inset-bottom)); }
+  #root:has(.toast + .toast + .toast) .syncing { bottom: calc(204px + env(safe-area-inset-bottom)); }
   .sync { position: absolute; top: 100%; left: 0; font-size: 13px; line-height: 26px; }
   .wordmark { display: none; }
   nav { gap: 0; margin-left: -12px; }
