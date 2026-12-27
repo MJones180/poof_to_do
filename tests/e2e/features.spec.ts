@@ -203,6 +203,121 @@ test('Backspace deletes a task once its words are gone', async ({ page, isMobile
   expect(await inOrder()).toEqual(['Two.'])
 })
 
+test('Enter deletes a task once its words are gone', async ({ page, isMobile }) => {
+  await signIn(page)
+  await add(page, 'one', 'two', 'huh?', 'four')
+  await expect(texts(page)).toHaveCount(4)
+  const clearTo = async (n: number, left: string) => {
+    await texts(page).nth(n).click()
+    await edit(page).fill(left)
+    await page.keyboard.press('Enter')
+  }
+  await clearTo(1, '.')
+  await expect(texts(page)).toHaveText(['One.', 'Huh?', 'Four.'])
+  await expect(page.locator('.toast')).toContainText('Deleted “Two.”')
+  await expect(edit(page)).toHaveCount(0)
+  await expect(fresh(page)).toHaveCount(0)
+  if (!isMobile) {
+    await expect(texts(page).first()).toBeFocused()
+    await page.keyboard.press('ControlOrMeta+z')
+  } else await page.getByRole('button', { name: 'Undo' }).last().tap()
+  await expect(texts(page)).toHaveText(['One.', 'Two.', 'Huh?', 'Four.'])
+  await clearTo(2, '?')
+  await expect(texts(page)).toHaveText(['One.', 'Two.', 'Four.'])
+  await clearTo(0, '')
+  await expect(texts(page)).toHaveText(['Two.', 'Four.'])
+  if (!isMobile) await expect(page.getByLabel('Add a task')).toBeFocused()
+
+  // Escape and clicking away still bring the words back.
+  await texts(page).first().click()
+  await edit(page).fill('')
+  await page.keyboard.press('Escape')
+  await texts(page).first().click()
+  await edit(page).fill('.')
+  await page.locator('h1').click()
+  await expect(texts(page)).toHaveText(['Two.', 'Four.'])
+  // A task that is only a question mark can be opened and left with Enter.
+  await add(page, '?')
+  await texts(page).nth(2).click()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(texts(page)).toHaveText(['Two.', 'Four.', '?'])
+  await synced(page)
+  expect(await inOrder()).toEqual(['Two.', 'Four.', '?'])
+})
+
+// Everything the keys can do, in random order and at full speed, checked against a plain list.
+for (const seed of [1, 2, 3, 4]) {
+  test(`random keys, seed ${seed}`, async ({ page }) => {
+    const errors: string[] = []
+    // Playwright's own check of where a click lands can fail in WebKit. That isn't the app.
+    page.on('pageerror', (e) => e.stack?.includes('expectHitTarget') || errors.push(e.stack ?? e.message))
+    let state = seed * 7919
+    const rand = (max: number) => {
+      state = (state * 1103515245 + 12345) & 0x7fffffff
+      return Math.floor((state / 0x7fffffff) * max) % max
+    }
+    await signIn(page)
+    await add(page, 'a0', 'a1', 'a2')
+    let list = ['A0.', 'A1.', 'A2.']
+    const starred = new Set<string>()
+    const log: string[] = []
+    const check = () => expect(texts(page), log.join('\n')).toHaveText(list)
+    await check()
+    let n = 3
+    for (let step = 0; step < 45; step++) {
+      const roll = rand(100)
+      const at = rand(list.length)
+      const name = list[at]!
+      log.push(`${roll} on ${name}`)
+      if (roll < 45 || list.length < 3) {
+        await texts(page).nth(at).click()
+        await page.keyboard.press('Enter')
+        const many = 1 + rand(4)
+        for (let i = 0; i < many; i++) {
+          await page.keyboard.type(`a${n}`)
+          if (i < many - 1 || rand(2)) await page.keyboard.press('Enter')
+          list.splice(at + 1 + i, 0, `A${n++}.`)
+        }
+        if (rand(2)) await page.locator('h1').click()
+        else {
+          await page.keyboard.press('Enter')
+          if (await fresh(page).count()) await page.keyboard.press('Enter')
+        }
+        await expect(fresh(page)).toHaveCount(0)
+      } else if (roll < 75) {
+        await texts(page).nth(at).click()
+        await edit(page).fill(rand(2) ? '' : '.')
+        if (rand(2)) await page.keyboard.press('Enter')
+        else await backspace(page)
+        const before = list
+        list = list.filter((t) => t !== name)
+        await check()
+        if (rand(2)) {
+          await page
+            .locator('.toast', { hasText: `Deleted “${name}”` })
+            .getByRole('button', { name: 'Undo' })
+            .click()
+          list = before
+        }
+        await page.locator('h1').click()
+      } else if (roll < 90) {
+        await page.getByRole('button', { name: `Star: ${name}`, exact: true }).dispatchEvent('click')
+        if (!starred.delete(name)) starred.add(name)
+      } else {
+        await synced(page)
+        await page.reload()
+      }
+      await check()
+    }
+    await synced(page)
+    await expect.poll(() => inOrder(), log.join('\n')).toEqual(list)
+    const lit = (await server('dailyTasks')).filter((t) => t.starred).map((t) => t.text)
+    expect(lit.sort()).toEqual(list.filter((t) => starred.has(t)).sort())
+    expect(errors).toEqual([])
+  })
+}
+
 test('holding Backspace clears the words but never deletes', async ({ page, isMobile }) => {
   test.skip(isMobile, 'needs a keyboard')
   await signIn(page)

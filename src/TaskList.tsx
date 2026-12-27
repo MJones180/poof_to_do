@@ -351,7 +351,7 @@ function Words({
 }
 
 // Click the words to change them. Enter or clicking away saves, Escape cancels.
-// Enter at the end also starts a new task below, and Backspace with no words left deletes.
+// Enter at the end also starts a new task below. With no words left, Enter or Backspace deletes.
 export function TaskText(props: {
   text: string
   label?: string
@@ -415,18 +415,22 @@ export function TaskText(props: {
     commit()
     setDraft(null)
   }
-  function remove(row: Element) {
+  // Cleared on purpose, rather than a task that was only ever "?".
+  const cleared = (words: string) => !!onDelete && words !== text && onlyEnding(words)
+  function remove(row: Element, then: 'edit' | 'focus') {
     live.current = null
+    setStay(false)
     setDraft(null)
     if (props.asks) return onDelete!()
     poof(row)
-    // On to the end of the task above, or else the box for adding more.
+    // On to the task above (at its end, to go on typing), or else the box for adding more.
     const above = row.previousElementSibling?.querySelector<HTMLElement>('.text')
     const box = row.parentElement!.parentElement!.querySelector<HTMLElement>('.add textarea')
     onDelete!()
     if (!hasMouse()) return
-    if (above) above.click()
-    else box?.focus()
+    if (!above) box?.focus()
+    else if (then === 'edit') above.click()
+    else above.focus()
   }
   return (
     <span className="text editing" data-value={draft}>
@@ -443,6 +447,7 @@ export function TaskText(props: {
         onChange={(e) => {
           const done = entered(e)
           if (done !== null) {
+            if (cleared(done)) return remove(e.target.closest('.row')!, 'focus')
             if (live.current) live.current.text = done
             save()
             if (onNext && hasWords(done) && onlyEnding(done.slice(e.target.selectionStart - 1))) {
@@ -469,7 +474,8 @@ export function TaskText(props: {
             setStay(hasMouse())
             if (selectionStart === selectionEnd) return
             e.preventDefault()
-            save()
+            if (cleared(draft)) remove(e.currentTarget.closest('.row')!, 'focus')
+            else save()
           } else if (e.key === 'Tab' && onShift) {
             e.preventDefault()
             onShift(e.shiftKey ? -1 : 1)
@@ -487,7 +493,7 @@ export function TaskText(props: {
             const empty = selectionStart === selectionEnd && (hasWords(draft) ? !selectionEnd && onlyEnding(draft) : true)
             if (empty && onDelete) {
               e.preventDefault()
-              if (anew) remove(e.currentTarget.closest('.row')!)
+              if (anew) remove(e.currentTarget.closest('.row')!, 'edit')
             } else if (!e.repeat && !selectionStart && !selectionEnd) onShift?.(-1)
           }
         }}
@@ -688,6 +694,16 @@ export function TaskRows<T extends Task>(props: {
   // a moment to show up in the list, and the next task can be typed before then.
   const [draft, setDraft] = useState<Draft | null>(null)
   const below = draft ? [...draft.made.map((t) => t.id).reverse(), draft.after] : []
+  // The task to land on, if it was added so recently that it isn't in the list yet.
+  const awaited = useRef<{ id: string; from: Element | null } | null>(null)
+  useEffect(() => {
+    const { id, from } = awaited.current ?? {}
+    const text = id && document.querySelector<HTMLElement>(`[data-id="${id}"] .text`)
+    if (!text) return
+    awaited.current = null
+    // Unless you've moved on in the meantime.
+    if (document.activeElement === from) text.focus()
+  }, [tasks])
 
   function insert(items: NewTask[], more: boolean) {
     const { made, moves } = draft ?? { made: [], moves: [] }
@@ -717,7 +733,11 @@ export function TaskRows<T extends Task>(props: {
     const row = below.map((id) => document.querySelector(`[data-id="${id}"]`)).find(Boolean)
     const text = row?.querySelector<HTMLElement>('.text')
     if (then === 'edit') text?.click()
-    else text?.focus()
+    else {
+      text?.focus()
+      const newest = below[0]!
+      awaited.current = tasks.some((t) => t.id === newest) ? null : { id: newest, from: document.activeElement }
+    }
   }
 
   return (

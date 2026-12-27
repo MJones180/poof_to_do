@@ -1130,12 +1130,15 @@ function Week({ day, today, busy, onPick }: { day: string; today: string; busy: 
   const turn = (by: 1 | -1) => onPick(addDays(week[0]!, by * 7))
   // On touch screens the days slide with the finger: left for the next week, right for the one before.
   const days = useRef<HTMLDivElement>(null)
+  const settling = useRef<Animation>(null)
   const place = (x: number) => {
     // There's no going back past this week, so it only gives a little.
     days.current!.style.translate = x ? `${x > 0 && first ? x / 5 : x}px` : ''
   }
   const slide = useSwipe(
     (dx) => {
+      settling.current?.cancel()
+      settling.current = null
       days.current!.parentElement!.toggleAttribute('data-swiping', true)
       place(dx)
     },
@@ -1149,8 +1152,8 @@ function Week({ day, today, busy, onPick }: { day: string; today: string; busy: 
       const start = by ? `${by * el.offsetWidth}px` : from
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches
       const back = el.animate({ translate: [start, '0px'] }, { duration: still ? 0 : 250, easing: 'cubic-bezier(.2, .9, .3, 1)' })
-      const done = () => el.parentElement?.removeAttribute('data-swiping')
-      back.finished.then(done, done)
+      settling.current = back
+      back.onfinish = () => el.parentElement?.removeAttribute('data-swiping')
     },
   )
   return (

@@ -340,7 +340,7 @@ test('indenting: spaces, buttons, nesting that moves together, and no limit', as
   expect(width).toBeGreaterThan(40)
 })
 
-test('editing: click the words, Enter or leaving saves, Escape and empty keep the original', async ({ page }) => {
+test('editing: click the words, Enter or leaving saves, Escape and leaving it empty keep the original', async ({ page }) => {
   await signIn(page)
   const edit = page.getByLabel('Edit task')
   await add(page, 'first', 'second')
@@ -359,7 +359,7 @@ test('editing: click the words, Enter or leaving saves, Escape and empty keep th
   await expect(texts(page)).toHaveText(['Changed.', 'Left.'])
   await texts(page).nth(0).click()
   await edit.fill('')
-  await page.keyboard.press('Enter')
+  await page.locator('h1').first().click()
   await expect(texts(page)).toHaveText(['Changed.', 'Left.'])
 
   await texts(page).nth(1).click()
