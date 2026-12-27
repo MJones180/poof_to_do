@@ -13,6 +13,7 @@ test('looking at a task without changing it never undoes an edit made elsewhere'
   await texts(a).click()
   await a.getByLabel('Edit task').fill('Oat milk')
   await a.keyboard.press('Enter')
+  await a.keyboard.press('Enter')
   await synced(a)
   await b.waitForTimeout(800)
   await b.getByLabel('Edit task').blur()

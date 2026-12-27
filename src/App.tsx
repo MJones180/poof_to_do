@@ -14,7 +14,7 @@ import { cleanKey, deriveFrom, forgetLock, loadLock, saveLock, setLock } from '.
 import * as store from './data'
 import { KeyInput } from './KeyInput'
 import { auth } from './firebase'
-import { rowKeys, useOnline, useRoute, useShortcuts, useOutline, useTaskArrows, useToday } from './hooks'
+import { rowKeys, useOnline, useRoute, useShortcuts, useOutline, useSwipe, useTaskArrows, useToday } from './hooks'
 import {
   addDays,
   backupText,
@@ -50,10 +50,11 @@ import {
   type NewTask,
   type Ordered,
   type Repeat,
+  type Room,
 } from './logic'
 import { PullToReload, reload } from './reload'
 import { depth, DragArea, DropCard, level, Sortable, useDropZone } from './dnd'
-import { SPELLING, AddForm, DeleteButton, IndentButtons, Slide, TaskList, TaskText } from './TaskList'
+import { SPELLING, AddForm, DeleteButton, IndentButtons, Slide, StarButton, TaskList, TaskRows, TaskText } from './TaskList'
 import { Calendar, Icon, Sheet } from './ui'
 
 export function App() {
@@ -306,6 +307,9 @@ function Main({ uid }: { uid: string }) {
       ),
     )
   }
+  function star(kind: store.OrderedKind, task: { id: string; starred?: boolean }) {
+    remember(change(kind, [{ id: task.id, starred: task.starred ? undefined : true }]))
+  }
   const findTask = (id: string) => [...latest.current.dailyTasks, ...latest.current.collectionTasks].find((t) => t.id === id)
   function edit(task: DailyTask | CollectionTask, words: string) {
     const text = tidy(words)
@@ -393,11 +397,28 @@ function Main({ uid }: { uid: string }) {
       undo((id) => !same(id))
     })
   }
-  function addToDay(items: NewTask[]) {
-    const made = store.addDaily(items, day, daily)
+  // Leaving a half-typed task adds it, but not once someone else is signed in.
+  const mine = () => auth.currentUser?.uid === uid
+  function addToDay(items: NewTask[], room?: Room) {
+    if (!mine()) return []
+    const made = store.addDaily(items, day, daily, room)
     added(items, made, { date: day })
     const date = items.length === 1 ? suggestDay(items[0]!.text, today) : null
     setSuggestion(date && date !== day ? { id: made.ids[0]!, date } : null)
+    return made.ids
+  }
+  function addToCollection(id: string, items: NewTask[], room?: Room) {
+    if (!mine()) return []
+    const made = store.addCollectionTasks(items, id, tasksIn(id), room)
+    added(items, made, { collectionId: id })
+    return made.ids
+  }
+  function addToDaily(categoryId: string, items: NewTask[], room?: Room) {
+    if (!mine()) return []
+    const place = categoryId ? { categoryId } : {}
+    const made = store.addEveryday(items, repeating, place, room)
+    added(items, made, place)
+    return made.ids
   }
 
   // Goes to where a task is, brings it out if it's folded away, and points it out.
@@ -501,6 +522,7 @@ function Main({ uid }: { uid: string }) {
                     <li className="row" key={task.id} style={level(task)}>
                       <Slide
                         asks={later}
+                        starred={task.starred}
                         onLeft={() => dismiss(task)}
                         onKeyDown={rowKeys({ asks: later, onDelete: () => dismiss(task) })}
                       >
@@ -530,6 +552,7 @@ function Main({ uid }: { uid: string }) {
           onEdit={edit}
           onDelete={onDelete}
           onMove={openMove}
+          onStar={(task) => star('dailyTasks', task)}
         />
         {suggestion && suggested && (
           <div className="suggest" role="group" aria-label="Move to another day?" onKeyDown={suggestKeys}>
@@ -573,13 +596,14 @@ function Main({ uid }: { uid: string }) {
       place={id}
       tasks={tasksIn(id)}
       addLabel={addLabel}
-      onAdd={(items) => added(items, store.addCollectionTasks(items, id, tasksIn(id)), { collectionId: id })}
+      onAdd={(items, room) => addToCollection(id, items, room)}
       onFold={(task, folded) => store.setFolded('collectionTasks', task.id, folded)}
       onShift={(tasks, by) => shift('collectionTasks', tasks, by)}
       onReorder={(changes) => saveOrder('collectionTasks', changes)}
       onEdit={edit}
       onDelete={onDelete}
       onMove={openMove}
+      onStar={(task) => star('collectionTasks', task)}
     />
   )
   // Collapsing only hides the list here. Its own page always shows everything.
@@ -626,24 +650,31 @@ function Main({ uid }: { uid: string }) {
   )
   const unlocked = open?.sheet === 'everyday' && !!open.unlocked
   const dailyRows = (group: { id: string; tasks: EverydayTask[] }) => (
-    <Sortable
+    <TaskRows
       list={`daily:${group.id}`}
-      items={group.tasks}
-      label={(t) => t.text}
+      tasks={group.tasks}
       onReorder={(changes) => saveOrder('everydayTasks', changes)}
+      onInsert={(items, room) => addToDaily(group.id, items, room)}
       className="tasks repeating"
     >
-      {(task, handle) => (
+      {(task, handle, onNext) => (
         <div
-          className="slide"
+          className={task.starred ? 'slide starred' : 'slide'}
           onKeyDown={rowKeys({
             onStep: unlocked
               ? (by) => saveOrder('everydayTasks', stepOrder(group.tasks, group.tasks.indexOf(task), by))
               : undefined,
+            onStar: unlocked ? () => star('everydayTasks', task) : undefined,
           })}
         >
           {handle}
-          <TaskText text={task.text} onSave={unlocked ? (text) => editEveryday(task, text) : undefined} />
+          <TaskText
+            text={task.text}
+            onSave={unlocked ? (text) => editEveryday(task, text) : undefined}
+            onNext={onNext}
+            onDelete={() => setOpen({ sheet: 'remove-daily', task })}
+            asks
+          />
           {unlocked ? (
             <Schedule
               task={task}
@@ -655,17 +686,20 @@ function Main({ uid }: { uid: string }) {
           ) : (
             <span className="when fixed">{repeatText(task, today)}</span>
           )}
-          <button
-            className="link remove"
-            type="button"
-            aria-label={`Remove from daily: ${task.text}`}
-            onClick={() => setOpen({ sheet: 'remove-daily', task })}
-          >
-            Remove
-          </button>
+          <span className="ends">
+            <StarButton text={task.text} starred={task.starred} onStar={() => star('everydayTasks', task)} />
+            <button
+              className="link remove"
+              type="button"
+              aria-label={`Remove from daily: ${task.text}`}
+              onClick={() => setOpen({ sheet: 'remove-daily', task })}
+            >
+              Remove
+            </button>
+          </span>
         </div>
       )}
-    </Sortable>
+    </TaskRows>
   )
   // Shown inside the everyday popup while it's open, since nothing behind a popup can be clicked.
   const toastArea = (
@@ -868,6 +902,7 @@ function Main({ uid }: { uid: string }) {
         <MoveSheet
           task={blockOf(open.task)[0]!}
           onShift={(by) => shift('date' in open.task ? 'dailyTasks' : 'collectionTasks', blockOf(open.task), by)}
+          onStar={() => star('date' in open.task ? 'dailyTasks' : 'collectionTasks', blockOf(open.task)[0]!)}
           today={today}
           collections={collections}
           onMove={(target) => move(open.task, target)}
@@ -934,15 +969,7 @@ function Main({ uid }: { uid: string }) {
             These come back on their own. {unlocked ? 'Tap a schedule to change it.' : 'Tap the lock to add or change them.'}
           </p>
           <div className="new-daily">
-            <AddForm
-              label="Add a daily task"
-              place="daily"
-              locked={!unlocked}
-              onAdd={(items) => {
-                const place = addTo ? { categoryId: addTo } : {}
-                added(items, store.addEveryday(items, repeating, place), place)
-              }}
-            />
+            <AddForm label="Add a daily task" place="daily" locked={!unlocked} onAdd={(items) => addToDaily(addTo, items)} />
             {categories.length > 0 && (
               <label className={unlocked ? 'add-to' : 'add-to shut'}>
                 Add to
@@ -1094,25 +1121,51 @@ function Main({ uid }: { uid: string }) {
   )
 }
 
+// How far to swipe before the week changes.
+const TURN = 50
+
 function Week({ day, today, busy, onPick }: { day: string; today: string; busy: Set<string>; onPick: (day: string) => void }) {
   const week = weekOf(day)
+  const first = week[0]! <= today
+  const turn = (by: 1 | -1) => onPick(addDays(week[0]!, by * 7))
+  // On touch screens the days slide with the finger: left for the next week, right for the one before.
+  const days = useRef<HTMLDivElement>(null)
+  const place = (x: number) => {
+    // There's no going back past this week, so it only gives a little.
+    days.current!.style.translate = x ? `${x > 0 && first ? x / 5 : x}px` : ''
+  }
+  const slide = useSwipe(
+    (dx) => {
+      days.current!.parentElement!.toggleAttribute('data-swiping', true)
+      place(dx)
+    },
+    (dx) => {
+      const el = days.current!
+      const from = getComputedStyle(el).translate
+      place(0)
+      const by = dx <= -TURN ? 1 : dx >= TURN && !first ? -1 : 0
+      if (by) turn(by)
+      // The new week follows in from the side it was on.
+      const start = by ? `${by * el.offsetWidth}px` : from
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+      const back = el.animate({ translate: [start, '0px'] }, { duration: still ? 0 : 250, easing: 'cubic-bezier(.2, .9, .3, 1)' })
+      const done = () => el.parentElement?.removeAttribute('data-swiping')
+      back.finished.then(done, done)
+    },
+  )
   return (
     <div className="week">
-      <button
-        className="round"
-        type="button"
-        aria-label="Previous week"
-        disabled={week[0]! <= today}
-        onClick={() => onPick(addDays(week[0]!, -7))}
-      >
+      <button className="round" type="button" aria-label="Previous week" disabled={first} onClick={() => turn(-1)}>
         <Icon name="left" />
       </button>
-      <div className="week-days" role="group" aria-label="Days of the week">
-        {week.map((d) => (
-          <DayBox key={d} day={d} today={today} current={d === day} busy={busy.has(d)} onPick={onPick} />
-        ))}
+      <div className="week-view" {...slide}>
+        <div ref={days} className="week-days" role="group" aria-label="Days of the week">
+          {week.map((d) => (
+            <DayBox key={d} day={d} today={today} current={d === day} busy={busy.has(d)} onPick={onPick} />
+          ))}
+        </div>
       </div>
-      <button className="round" type="button" aria-label="Next week" onClick={() => onPick(addDays(week[0]!, 7))}>
+      <button className="round" type="button" aria-label="Next week" onClick={() => turn(1)}>
         <Icon name="right" />
       </button>
     </div>
@@ -1146,8 +1199,10 @@ const SHORTCUTS = [
   ['↑ ↓', 'Previous or next task'],
   ['Enter', 'Edit the task, or just start typing'],
   ['↓, then ← →', 'Choose a suggested day, right after adding a task'],
+  ['Enter, at the end', 'New task below'],
   ['Delete', 'Delete the task'],
   ['⌥M', 'Move the task'],
+  ['⌥S', 'Star the task'],
   ['Tab', 'Indent the task'],
   ['Shift Tab', 'Outdent the task'],
   ['⌥↑ ⌥↓', 'Reorder the task'],
@@ -1499,6 +1554,7 @@ function MoveSheet(props: {
   collections: Collection[]
   onMove: (target: store.Target) => void
   onShift: (by: 1 | -1) => void
+  onStar: () => void
   onDelete: () => void
   onClose: () => void
 }) {
@@ -1509,7 +1565,11 @@ function MoveSheet(props: {
   const others = props.collections.filter((c) => !('collectionId' in task) || c.id !== task.collectionId)
   return (
     <Sheet title="Move to" onClose={props.onClose}>
-      <p className="sheet-text">{task.text}</p>
+      <p className={task.starred ? 'sheet-text starred' : 'sheet-text'}>{task.text}</p>
+      <div className="sheet-indent">
+        <h3>Star</h3>
+        <StarButton text={task.text} starred={task.starred} onStar={props.onStar} />
+      </div>
       <div className="sheet-indent">
         <h3>Indentation</h3>
         <IndentButtons text={task.text} indent={task.indent ?? 0} onShift={props.onShift} />

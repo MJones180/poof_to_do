@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react'
 import { dateKey, parseKey } from './logic'
 
 // Local date, refreshed at midnight and whenever the app comes back into view.
@@ -41,6 +41,47 @@ export function useOnline(): boolean {
     },
     () => navigator.onLine,
   )
+}
+
+// Sideways swipes on touch screens. onMove follows the finger; onEnd says how far it got.
+export function useSwipe(onMove: (dx: number) => void, onEnd: (dx: number) => void) {
+  const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null)
+  const swiped = useRef(false)
+  function end(cancelled: boolean) {
+    const d = drag.current
+    drag.current = null
+    if (d?.on) onEnd(cancelled ? 0 : d.dx)
+  }
+  return {
+    onPointerDown(e: ReactPointerEvent) {
+      swiped.current = false
+      if (e.pointerType === 'mouse' || !e.isPrimary || (e.target as Element).closest('.grip, textarea')) return
+      drag.current = { x: e.clientX, y: e.clientY, dx: 0, on: false }
+    },
+    onPointerMove(e: ReactPointerEvent) {
+      const d = drag.current
+      if (!d || !e.isPrimary) return
+      const dx = e.clientX - d.x
+      if (!d.on) {
+        // Up and down is scrolling.
+        if (Math.abs(e.clientY - d.y) > 10) drag.current = null
+        if (!drag.current || Math.abs(dx) < 10) return
+        d.on = swiped.current = true
+        if (e.nativeEvent.isTrusted) e.currentTarget.setPointerCapture(e.pointerId)
+      }
+      d.dx = dx
+      onMove(dx)
+    },
+    onPointerUp: (e: ReactPointerEvent) => e.isPrimary && end(false),
+    onPointerCancel: (e: ReactPointerEvent) => e.isPrimary && end(true),
+    // The end of a swipe isn't a tap on what's under it.
+    onClickCapture(e: MouseEvent) {
+      if (!swiped.current) return
+      swiped.current = false
+      e.stopPropagation()
+      e.preventDefault()
+    },
+  }
 }
 
 // Hash routes, so the phone's back button works: #/ (main page), #/day, #/day/2026-12-25, #/collections, #/collections/<id>
@@ -89,8 +130,9 @@ export function useShortcuts(actions: Record<string, () => void>) {
       const search = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k'
       const field = (e.target as Element).closest?.<HTMLInputElement>('input, textarea')
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
-        // While there's text in a box, this undoes the typing instead.
-        if (field && (field.value || field.closest('.slide'))) return
+        // While there's text in a box, this undoes the typing instead. A task that's open but
+        // unchanged has none, as when Backspace has just deleted the one below it.
+        if (field && field.dataset.same === undefined && (field.value || field.closest('.slide'))) return
         const dialog = document.querySelector('dialog[open]')
         if (dialog && !dialog.querySelector('.toast-area')) return
         e.preventDefault()
@@ -121,6 +163,7 @@ export function rowKeys(actions: {
   onShift?: (by: 1 | -1) => void
   onStep?: (by: 1 | -1) => void
   onMove?: () => void
+  onStar?: () => void
 }) {
   return (e: ReactKeyboardEvent<HTMLElement>) => {
     const text = e.target as HTMLElement
@@ -133,6 +176,7 @@ export function rowKeys(actions: {
     if (step && e.altKey) return actions.onStep && run(() => actions.onStep!(step))
     // By key position: Option turns the letter itself into µ.
     if (e.altKey && e.code === 'KeyM' && actions.onMove) return run(actions.onMove)
+    if (e.altKey && e.code === 'KeyS' && actions.onStar) return run(actions.onStar)
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
     if ((e.key === 'Delete' || e.key === 'Backspace') && actions.onDelete) {
       // Holding the key down must not clear the whole list.

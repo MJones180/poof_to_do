@@ -7,13 +7,28 @@ import {
   type ChangeEvent,
   type ClipboardEvent,
   type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
 } from 'react'
-import { Sortable } from './dnd'
+import { level, Sortable } from './dnd'
 import { loadDraft, saveDraft } from './crypto'
-import { rowKeys } from './hooks'
-import { dateKey, hasWords, hiddenIn, linkParts, parseList, stepOrder, withNested, type NewTask, type Ordered } from './logic'
+import { rowKeys, useSwipe } from './hooks'
+import {
+  byOrder,
+  dateKey,
+  hasWords,
+  hiddenIn,
+  linkParts,
+  makeRoom,
+  onlyEnding,
+  parseList,
+  spotBelow,
+  stepOrder,
+  withNested,
+  type NewTask,
+  type Ordered,
+  type Room,
+  type Task,
+} from './logic'
 import { Icon, isDoubleTap, poof } from './ui'
 
 const SWIPE = 72
@@ -38,12 +53,11 @@ export function Slide(props: {
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void
   // Deleting asks first, so nothing is gone yet.
   asks?: boolean
+  starred?: boolean
   children: ReactNode
 }) {
   const { onLeft, onRight, children } = props
   const box = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; y: number; dx: number; on: boolean } | null>(null)
-  const swiped = useRef(false)
 
   function show(dx: number) {
     const row = box.current!.parentElement!
@@ -52,57 +66,37 @@ export function Slide(props: {
     else delete row.dataset.swipe
     row.toggleAttribute('data-ready', Math.abs(dx) >= SWIPE)
   }
-  function start(e: PointerEvent) {
-    swiped.current = false
-    if (e.pointerType === 'mouse' || !e.isPrimary || (e.target as Element).closest('.grip, textarea')) return
-    drag.current = { x: e.clientX, y: e.clientY, dx: 0, on: false }
-  }
-  function move(e: PointerEvent) {
-    const d = drag.current
-    if (!d) return
-    const dx = e.clientX - d.x
-    if (!d.on) {
-      // Up and down is scrolling.
-      if (Math.abs(e.clientY - d.y) > 10) drag.current = null
-      if (!drag.current || Math.abs(dx) < 10) return
-      d.on = swiped.current = true
-      if (e.nativeEvent.isTrusted) box.current!.setPointerCapture(e.pointerId)
-    }
-    d.dx = (dx < 0 && !onLeft) || (dx > 0 && !onRight) ? 0 : dx
-    show(d.dx)
-  }
-  function end(cancelled: boolean) {
-    const d = drag.current
-    drag.current = null
-    if (!d?.on) return
-    show(0)
-    if (cancelled || Math.abs(d.dx) < SWIPE) return
-    if (d.dx > 0) onRight!()
-    else {
-      if (!props.asks) poof(box.current!)
-      onLeft!()
-    }
-  }
+  const swipe = useSwipe(
+    (dx) => show((dx < 0 && !onLeft) || (dx > 0 && !onRight) ? 0 : dx),
+    (dx) => {
+      show(0)
+      if (dx >= SWIPE) onRight?.()
+      else if (dx <= -SWIPE && onLeft) {
+        if (!props.asks) poof(box.current!)
+        onLeft()
+      }
+    },
+  )
 
   return (
-    <div
-      ref={box}
-      className="slide swipes"
-      onKeyDown={props.onKeyDown}
-      onPointerDown={start}
-      onPointerMove={move}
-      onPointerUp={() => end(false)}
-      onPointerCancel={() => end(true)}
-      // The end of a swipe isn't a tap on the words.
-      onClickCapture={(e) => {
-        if (!swiped.current) return
-        swiped.current = false
-        e.stopPropagation()
-        e.preventDefault()
-      }}
-    >
+    <div ref={box} className={`slide swipes${props.starred ? ' starred' : ''}`} onKeyDown={props.onKeyDown} {...swipe}>
       {children}
     </div>
+  )
+}
+
+export function StarButton(props: { text: string; starred?: boolean; onStar: () => void }) {
+  return (
+    <button
+      className="round star"
+      type="button"
+      title={props.starred ? 'Remove star' : 'Star'}
+      aria-label={`Star: ${props.text}`}
+      aria-pressed={!!props.starred}
+      onClick={props.onStar}
+    >
+      <Icon name="star" />
+    </button>
   )
 }
 
@@ -125,6 +119,19 @@ export function IndentButtons(props: { text: string; indent: number; onShift: (b
       </button>
     </>
   )
+}
+
+// Several pasted lines as tasks, after anything typed already. Null when it's just words.
+function pastedTasks(e: ClipboardEvent<HTMLTextAreaElement>, text: string): NewTask[] | null {
+  const pasted = e.clipboardData.getData('text/plain')
+  if (!/\S\s*\n\s*\S/.test(pasted)) return null
+  const items = parseList(pasted).filter((t) => hasWords(t.text))
+  if (!items.length) return null
+  e.preventDefault()
+  const { selectionStart, selectionEnd } = e.currentTarget
+  const typed = text.slice(0, selectionStart) + text.slice(selectionEnd)
+  if (hasWords(typed)) items.unshift({ text: typed.trim(), indent: 0 })
+  return items
 }
 
 export function AddForm(props: {
@@ -159,13 +166,8 @@ export function AddForm(props: {
   }
 
   function paste(e: ClipboardEvent<HTMLTextAreaElement>) {
-    const pasted = e.clipboardData.getData('text/plain')
-    if (!/\S\s*\n\s*\S/.test(pasted)) return
-    e.preventDefault()
-    const { selectionStart, selectionEnd } = e.currentTarget
-    const items = parseList(pasted).filter((t) => hasWords(t.text))
-    const typed = text.slice(0, selectionStart ?? 0) + text.slice(selectionEnd ?? 0)
-    if (typed.trim()) items.unshift({ text: typed.trim(), indent: 0 })
+    const items = pastedTasks(e, text)
+    if (!items) return
     onAdd(items.map((t) => ({ ...t, indent: t.indent + indent })))
     setText('')
     setIndent(0)
@@ -256,6 +258,15 @@ export function AddForm(props: {
 // Touch screens have no arrow keys, so there's nothing to stay focused for.
 const hasMouse = () => matchMedia('(hover: hover)').matches
 
+// Holding Backspace clears the words and stops there; only a new press deletes the task.
+// A phone's keyboard may not say when a key is held, so there it takes a short pause.
+let lastBackspace = 0
+function pressedAnew(e: KeyboardEvent) {
+  const gap = e.timeStamp - lastBackspace
+  lastBackspace = e.timeStamp
+  return !e.repeat && (hasMouse() || gap > 250)
+}
+
 // Links open; everything else in the task starts an edit.
 function Words({
   text,
@@ -340,17 +351,23 @@ function Words({
 }
 
 // Click the words to change them. Enter or clicking away saves, Escape cancels.
+// Enter at the end also starts a new task below, and Backspace with no words left deletes.
 export function TaskText(props: {
   text: string
   label?: string
   onSave?: (text: string) => void // without it, the words can't be edited
   onShift?: (by: 1 | -1) => void
+  onNext?: () => void
+  onDelete?: () => void
+  asks?: boolean // deleting asks first
   tucked?: number
 }) {
-  const { text, onSave, onShift } = props
+  const { text, onSave, onShift, onNext, onDelete } = props
   const [draft, setDraft] = useState<string | null>(null)
   const [stay, setStay] = useState(false)
   const caret = useRef(0)
+  // Whether Backspace was pressed here, rather than held since the task below was deleted.
+  const pressed = useRef(false)
   // What's being typed, and the words it started from. Saving only when those differ means
   // just looking at a task never overwrites an edit that arrived from another device.
   const live = useRef<{ from: string; text: string } | null>(null)
@@ -386,6 +403,7 @@ export function TaskText(props: {
     const at = /[^.]\.$/.test(text) ? text.length - 1 : text.length
     caret.current = at + typed.length
     setStay(false)
+    pressed.current = false
     const words = text.slice(0, at) + typed + text.slice(at)
     live.current = { from: text, text: words }
     setDraft(words)
@@ -397,10 +415,24 @@ export function TaskText(props: {
     commit()
     setDraft(null)
   }
+  function remove(row: Element) {
+    live.current = null
+    setDraft(null)
+    if (props.asks) return onDelete!()
+    poof(row)
+    // On to the end of the task above, or else the box for adding more.
+    const above = row.previousElementSibling?.querySelector<HTMLElement>('.text')
+    const box = row.parentElement!.parentElement!.querySelector<HTMLElement>('.add textarea')
+    onDelete!()
+    if (!hasMouse()) return
+    if (above) above.click()
+    else box?.focus()
+  }
   return (
     <span className="text editing" data-value={draft}>
       <textarea
         aria-label={props.label ?? 'Edit task'}
+        data-same={draft === text || undefined}
         rows={1}
         value={draft}
         enterKeyHint="done"
@@ -412,7 +444,12 @@ export function TaskText(props: {
           const done = entered(e)
           if (done !== null) {
             if (live.current) live.current.text = done
-            return save()
+            save()
+            if (onNext && hasWords(done) && onlyEnding(done.slice(e.target.selectionStart - 1))) {
+              setStay(false)
+              onNext()
+            }
+            return
           }
           const value = oneLine(e.target.value)
           const rest = value.trimStart()
@@ -428,6 +465,7 @@ export function TaskText(props: {
             e.preventDefault()
             e.currentTarget.setSelectionRange(draft.length, draft.length)
           } else if (e.key === 'Enter') {
+            if (e.repeat) return e.preventDefault()
             setStay(hasMouse())
             if (selectionStart === selectionEnd) return
             e.preventDefault()
@@ -441,8 +479,16 @@ export function TaskText(props: {
             setStay(hasMouse())
             live.current = null
             setDraft(null)
-          } else if (e.key === 'Backspace' && !e.repeat && !selectionStart && !selectionEnd) {
-            onShift?.(-1)
+          } else if (e.key === 'Backspace') {
+            const anew = pressedAnew(e)
+            if (e.repeat && !pressed.current) return e.preventDefault()
+            pressed.current = true
+            // Without words, "." counts as empty wherever the cursor is; "?" and "!" could be the task itself.
+            const empty = selectionStart === selectionEnd && (hasWords(draft) ? !selectionEnd && onlyEnding(draft) : true)
+            if (empty && onDelete) {
+              e.preventDefault()
+              if (anew) remove(e.currentTarget.closest('.row')!)
+            } else if (!e.repeat && !selectionStart && !selectionEnd) onShift?.(-1)
           }
         }}
       />
@@ -469,25 +515,269 @@ export function DeleteButton(props: { label: string; text: string; asks?: boolea
   )
 }
 
-export function TaskList<T extends Ordered & { text: string }>(props: {
+// A task being typed right below another. Enter adds it and starts the next one.
+function NewRow(props: {
+  indent: number
+  nested?: boolean
+  onIndent: (indent: number) => void
+  onAdd: (items: NewTask[], more: boolean) => void
+  // Afterwards, back to the task above: on it, or typing in it.
+  onClose: (then?: 'focus' | 'edit') => void
+}) {
+  const { indent, nested, onIndent } = props
+  const [text, setText] = useState('')
+  const live = useRef('')
+  const latest = useRef(props)
+  useEffect(() => {
+    latest.current = props
+  })
+  function type(next: string) {
+    live.current = next
+    setText(next)
+  }
+  // Adds what's typed. Returns false if there was nothing.
+  const flush = useCallback((more: boolean) => {
+    const words = live.current.trim()
+    live.current = ''
+    if (!hasWords(words)) return false
+    latest.current.onAdd([{ text: words, indent: latest.current.indent }], more)
+    return true
+  }, [])
+  // Clicking away closes this row, which moves everything below it. That waits until the
+  // click has landed, or it would miss what it was aimed at.
+  const box = useRef<HTMLTextAreaElement>(null)
+  const press = useRef({ down: false, at: -Infinity, timer: 0 })
+  const finish = useCallback(() => {
+    if (document.activeElement === box.current) return
+    flush(false)
+    latest.current.onClose()
+  }, [flush])
+  useEffect(() => {
+    const p = press.current
+    const onDown = () => {
+      p.down = true
+    }
+    const onUp = () => {
+      p.down = false
+      p.at = performance.now()
+      if (document.activeElement !== box.current) p.timer = window.setTimeout(finish, 50)
+    }
+    document.addEventListener('pointerdown', onDown, true)
+    document.addEventListener('pointerup', onUp, true)
+    document.addEventListener('pointercancel', onUp, true)
+    return () => {
+      clearTimeout(p.timer)
+      document.removeEventListener('pointerdown', onDown, true)
+      document.removeEventListener('pointerup', onUp, true)
+      document.removeEventListener('pointercancel', onUp, true)
+    }
+  }, [finish])
+  function blurred() {
+    const p = press.current
+    if (p.down) return
+    // A tap only takes the cursor away just after the finger lifts.
+    if (performance.now() - p.at < 500) p.timer = window.setTimeout(finish, 50)
+    else {
+      flush(false)
+      props.onClose()
+    }
+  }
+  // Leaving in any way saves, as when editing.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== 'hidden') return
+      flush(false)
+      latest.current.onClose()
+    }
+    const onUnload = (e: BeforeUnloadEvent) => hasWords(live.current) && e.preventDefault()
+    document.addEventListener('visibilitychange', onHide)
+    window.addEventListener('beforeunload', onUnload)
+    return () => {
+      document.removeEventListener('visibilitychange', onHide)
+      window.removeEventListener('beforeunload', onUnload)
+      flush(false)
+    }
+  }, [flush])
+  function leave(then: 'focus' | 'edit') {
+    live.current = ''
+    props.onClose(then)
+  }
+  function enter(words: string) {
+    live.current = words
+    if (flush(true)) setText('')
+    else leave('focus')
+  }
+  return (
+    <li className="row" style={level({ id: '', order: 0, indent })}>
+      <div className="slide">
+        {/* Lines the words up with the tasks around it. */}
+        <span className="grip" style={{ visibility: 'hidden' }} />
+        <span className="text editing" data-value={text}>
+          <textarea
+            ref={box}
+            aria-label="New task"
+            data-same={!text || undefined}
+            placeholder="New task"
+            rows={1}
+            value={text}
+            enterKeyHint="done"
+            autoComplete="off"
+            {...SPELLING}
+            autoFocus
+            onBlur={blurred}
+            onPaste={(e) => {
+              const pasted = pastedTasks(e, text)
+              if (!pasted) return
+              type('')
+              props.onAdd(
+                pasted.map((t) => ({ ...t, indent: nested ? t.indent + indent : 0 })),
+                true,
+              )
+            }}
+            onChange={(e) => {
+              const done = entered(e)
+              if (done !== null) return enter(done)
+              const value = oneLine(e.target.value)
+              const rest = value.trimStart()
+              if (nested && rest.length < value.length) onIndent(indent + value.length - rest.length)
+              type(rest)
+            }}
+            onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              const { selectionStart, selectionEnd } = e.currentTarget
+              if (e.key === 'Enter' && (e.repeat || selectionStart !== selectionEnd)) {
+                e.preventDefault()
+                if (!e.repeat) enter(text)
+              } else if (e.key === 'Tab' && nested) {
+                e.preventDefault()
+                onIndent(Math.max(0, indent + (e.shiftKey ? -1 : 1)))
+              } else if (e.key === 'Escape') {
+                e.preventDefault()
+                e.stopPropagation()
+                leave('focus')
+              } else if (e.key === 'Backspace') {
+                const anew = pressedAnew(e)
+                if (selectionStart || selectionEnd) return
+                if (onlyEnding(text)) {
+                  e.preventDefault()
+                  if (anew) leave('edit')
+                } else if (!e.repeat && indent) onIndent(indent - 1)
+              }
+            }}
+          />
+        </span>
+      </div>
+    </li>
+  )
+}
+
+type Draft = { after: string; indent: number; made: Ordered[]; moves: { id: string; from: number; to: number }[] }
+
+// A list of tasks where a new one can be started below any other.
+export function TaskRows<T extends Task>(props: {
+  list: string
+  tasks: T[]
+  className: string
+  nested?: boolean
+  onReorder: (changes: Ordered[]) => void
+  onInsert: (items: NewTask[], room: Room) => string[]
+  children: (task: T, handle: ReactNode, onNext: () => void) => ReactNode
+}) {
+  const { tasks, nested } = props
+  // made: tasks just added this way, and moves: orders just changed to fit them in. Both take
+  // a moment to show up in the list, and the next task can be typed before then.
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const below = draft ? [...draft.made.map((t) => t.id).reverse(), draft.after] : []
+
+  function insert(items: NewTask[], more: boolean) {
+    const { made, moves } = draft ?? { made: [], moves: [] }
+    const known = new Set(tasks.map((t) => t.id))
+    const settled = (t: Ordered) => ({
+      ...t,
+      order: moves.reduce((order, m) => (m.id === t.id && m.from === order ? m.to : order), t.order),
+    })
+    const all = [...tasks, ...made.filter((t) => !known.has(t.id))].map(settled).sort(byOrder)
+    const above = below.map((id) => all.findIndex((t) => t.id === id)).find((i) => i >= 0)
+    const room = makeRoom(all, above === undefined ? all.length : spotBelow(all, above).at, items.length)
+    const ids = props.onInsert(items, room)
+    if (!more || !draft || !ids.length) return setDraft(null)
+    const orders = new Map(room.changes.map((c) => [c.id, c.order]))
+    const added = items.map((t, i) => ({ id: ids[i]!, order: room.orders[i]!, indent: t.indent }))
+    const next = [...all.map((t) => ({ ...t, order: orders.get(t.id) ?? t.order })), ...added].sort(byOrder)
+    setDraft({
+      after: draft.after,
+      made: [...made, ...added],
+      moves: [...moves, ...all.flatMap((t) => (orders.has(t.id) ? [{ id: t.id, from: t.order, to: orders.get(t.id)! }] : []))],
+      indent: spotBelow(next, next.indexOf(added.at(-1)!)).indent,
+    })
+  }
+  function close(then?: 'focus' | 'edit') {
+    setDraft(null)
+    if (!then || !hasMouse()) return
+    const row = below.map((id) => document.querySelector(`[data-id="${id}"]`)).find(Boolean)
+    const text = row?.querySelector<HTMLElement>('.text')
+    if (then === 'edit') text?.click()
+    else text?.focus()
+  }
+
+  return (
+    <Sortable
+      list={props.list}
+      items={tasks}
+      label={(t) => t.text}
+      onReorder={props.onReorder}
+      className={props.className}
+      extra={
+        draft
+          ? {
+              below,
+              row: (
+                <NewRow
+                  key="new"
+                  indent={draft.indent}
+                  nested={nested}
+                  onIndent={(indent) => setDraft({ ...draft, indent })}
+                  onAdd={insert}
+                  onClose={close}
+                />
+              ),
+            }
+          : undefined
+      }
+    >
+      {(task, handle) =>
+        props.children(task, handle, () => {
+          const { indent } = spotBelow(
+            tasks,
+            tasks.findIndex((t) => t.id === task.id),
+          )
+          setDraft({ after: task.id, made: [], moves: [], indent: nested ? indent : 0 })
+        })
+      }
+    </Sortable>
+  )
+}
+
+export function TaskList<T extends Task>(props: {
   list: string
   tasks: T[]
   addLabel: string
   place: string
-  onAdd: (items: NewTask[]) => void
+  onAdd: (items: NewTask[], room?: Room) => string[]
   onReorder: (changes: Ordered[]) => void
   onShift: (tasks: T[], by: 1 | -1) => void
   onEdit: (task: T, text: string) => void
   onFold: (task: T, folded: string[]) => void
   onDelete: (task: T) => void
   onMove: (task: T) => void
+  onStar: (task: T) => void
 }) {
   const { tasks } = props
   const hidden = hiddenIn(tasks)
   return (
     <>
-      <Sortable list={props.list} items={tasks} label={(t) => t.text} onReorder={props.onReorder} className="tasks">
-        {(task, handle) => {
+      <TaskRows list={props.list} tasks={tasks} className="tasks" nested onReorder={props.onReorder} onInsert={props.onAdd}>
+        {(task, handle, onNext) => {
           const block = withNested(
             tasks,
             tasks.findIndex((t) => t.id === task.id),
@@ -497,6 +787,7 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
           const shift = (by: 1 | -1) => props.onShift(block, by)
           return (
             <Slide
+              starred={task.starred}
               onLeft={() => props.onDelete(task)}
               onRight={() => props.onMove(task)}
               onKeyDown={rowKeys({
@@ -505,6 +796,7 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
                 onShift: shift,
                 onStep: (by) => props.onReorder(stepOrder(tasks, tasks.indexOf(block[0]!), by)),
                 onMove: () => props.onMove(task),
+                onStar: () => props.onStar(task),
               })}
             >
               {handle}
@@ -519,7 +811,15 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
                   <Icon name="fold" />
                 </button>
               )}
-              <TaskText text={task.text} onSave={(text) => props.onEdit(task, text)} onShift={shift} tucked={tucked.length} />
+              <TaskText
+                text={task.text}
+                onSave={(text) => props.onEdit(task, text)}
+                onShift={shift}
+                onNext={onNext}
+                onDelete={() => props.onDelete(task)}
+                tucked={tucked.length}
+              />
+              <StarButton text={task.text} starred={task.starred} onStar={() => props.onStar(task)} />
               <IndentButtons text={task.text} indent={task.indent ?? 0} onShift={shift} />
               {/* The only button on touch screens, where it stands for everything in its popup. */}
               <button
@@ -536,7 +836,7 @@ export function TaskList<T extends Ordered & { text: string }>(props: {
             </Slide>
           )
         }}
-      </Sortable>
+      </TaskRows>
       <AddForm label={props.addLabel} place={props.place} onAdd={props.onAdd} nested />
     </>
   )

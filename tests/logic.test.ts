@@ -24,6 +24,8 @@ import {
   reorder,
   staleDismissals,
   byOrder,
+  makeRoom,
+  spotBelow,
 } from '../src/logic'
 
 const task = (id: string, date: string, order = 1) => ({ id, text: id, date, order })
@@ -338,5 +340,28 @@ describe('daily categories', () => {
   it('a single day reads as one date, unless the task never falls on it', () => {
     expect(describeRepeat({ start: '2026-12-28', end: '2026-12-28' })).toBe('Dec 28 only')
     expect(describeRepeat({ days: [2], start: '2026-12-28', end: '2026-12-28' })).toBe('Tue, Dec 28 to Dec 28')
+  })
+})
+
+describe('a new task below another', () => {
+  const item = (id: string, order: number, indent = 0, folded?: string[]) => ({ id, order, indent, folded })
+  const list = [item('a', 1), item('b', 2, 1), item('c', 3, 2), item('d', 4)]
+  it('goes first among nested tasks, or else level with the task', () => {
+    expect(spotBelow(list, 0)).toEqual({ at: 1, indent: 1 })
+    expect(spotBelow(list, 2)).toEqual({ at: 3, indent: 2 })
+    expect(spotBelow(list, 3)).toEqual({ at: 4, indent: 0 })
+  })
+  it('goes after what is folded away', () => {
+    expect(spotBelow([item('a', 1, 0, ['b', 'c']), ...list.slice(1)], 0)).toEqual({ at: 3, indent: 0 })
+    expect(spotBelow([item('a', 1, 0, ['b']), ...list.slice(1)], 0)).toEqual({ at: 2, indent: 2 })
+  })
+  it('makes room when there is none, keeping the order', () => {
+    expect(makeRoom(list, 1, 1)).toEqual({ orders: [1.5], changes: [] })
+    const tight = [item('a', 1), item('b', 1), item('c', 2)]
+    const { orders, changes } = makeRoom(tight, 1, 2)
+    const all = [changes[0]!.order, ...orders, changes[1]!.order, changes[2]!.order]
+    expect(all).toEqual([...all].sort((x, y) => x - y))
+    expect(new Set(all).size).toBe(5)
+    expect(makeRoom(tight, 3, 2).orders[0]).toBeGreaterThan(2)
   })
 })

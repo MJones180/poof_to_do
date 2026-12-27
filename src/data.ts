@@ -31,6 +31,8 @@ import {
   type EverydayTask,
   type NewTask,
   type Ordered,
+  type Room,
+  type Task,
 } from './logic'
 
 const EMPTY = {
@@ -170,14 +172,17 @@ function send(write: Promise<void>) {
   watchPending()
 }
 
-// Adds tasks after everything in the list. Returns their IDs, and a function that takes them back out.
-function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items: NewTask[], place: object, list: Ordered[]) {
+// Adds tasks after everything in the list, or where room was made for them. Returns their IDs,
+// and a function that takes them back out.
+type TaskKind = 'dailyTasks' | 'everydayTasks' | 'collectionTasks'
+function addAll(kind: TaskKind, items: NewTask[], place: object, list: Ordered[], room?: Room) {
+  if (room?.changes.length) patch(kind, room.changes)
   const order = nextOrder(list)
   const refs = items.map(() => doc(col(kind)))
   for (let i = 0; i < items.length; i += 400) {
     const batch = writeBatch(db)
     items.slice(i, i + 400).forEach(({ text, indent }, j) => {
-      batch.set(refs[i + j]!, locked({ text: tidy(text), indent, ...place, order: order + i + j }))
+      batch.set(refs[i + j]!, locked({ text: tidy(text), indent, ...place, order: room?.orders[i + j] ?? order + i + j }))
     })
     send(batch.commit())
   }
@@ -187,16 +192,18 @@ function addAll(kind: 'dailyTasks' | 'everydayTasks' | 'collectionTasks', items:
   }
 }
 
-export const addDaily = (items: NewTask[], date: string, list: Ordered[]) => addAll('dailyTasks', items, { date }, list)
-export const addEveryday = (items: NewTask[], list: Ordered[], place: { categoryId?: string }) =>
+export const addDaily = (items: NewTask[], date: string, list: Ordered[], room?: Room) =>
+  addAll('dailyTasks', items, { date }, list, room)
+export const addEveryday = (items: NewTask[], list: Ordered[], place: { categoryId?: string }, room?: Room) =>
   addAll(
     'everydayTasks',
     items.map((t) => ({ ...t, indent: 0 })),
     place,
     list,
+    room,
   )
-export const addCollectionTasks = (items: NewTask[], collectionId: string, list: Ordered[]) =>
-  addAll('collectionTasks', items, { collectionId }, list)
+export const addCollectionTasks = (items: NewTask[], collectionId: string, list: Ordered[], room?: Room) =>
+  addAll('collectionTasks', items, { collectionId }, list, room)
 
 export function addCollections(names: string[], list: Ordered[]) {
   const order = nextOrder(list)
@@ -268,6 +275,9 @@ function place(tasks: (DailyTask | CollectionTask)[]) {
   send(batch.commit())
 }
 
+// What goes along with the words when a task is written somewhere new.
+const extras = ({ folded, starred }: Task) => ({ ...(folded && { folded }), ...(starred && { starred }) })
+
 // Moves a task and what's nested under it, keeping their shape. They go to the end of
 // the list, or just above another task and at its level.
 export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target, list: Ordered[], beforeId?: string) {
@@ -288,7 +298,7 @@ export function moveTasks(tasks: (DailyTask | CollectionTask)[], target: Target,
       const to = 'date' in target ? 'dailyTasks' : 'collectionTasks'
       // Staying in the same place, leave the words alone: another device may have edited them.
       if (from === to) batch.set(ref(to, task.id), locked({ ...fields, movedText: task.text }), { merge: true })
-      else batch.set(ref(to, task.id), locked({ ...fields, text: task.text, ...(task.folded ? { folded: task.folded } : {}) }))
+      else batch.set(ref(to, task.id), locked({ ...fields, text: task.text, ...extras(task) }))
       batch.delete(ref(to === 'dailyTasks' ? 'collectionTasks' : 'dailyTasks', task.id))
     }
     send(batch.commit())
@@ -303,10 +313,10 @@ export function putBack(before: (DailyTask | CollectionTask)[], now: Map<string,
       const current = now.get(id)!
       const [to, other] =
         'date' in fields ? (['dailyTasks', 'collectionTasks'] as const) : (['collectionTasks', 'dailyTasks'] as const)
-      const { text: _, folded: __, ...spot } = fields
+      const { text: _, folded: __, starred: ___, ...spot } = fields
       if ('date' in current === 'date' in fields)
         batch.set(ref(to, id), locked({ ...spot, movedText: current.text }), { merge: true })
-      else batch.set(ref(to, id), locked({ ...spot, text: current.text, ...(current.folded ? { folded: current.folded } : {}) }))
+      else batch.set(ref(to, id), locked({ ...spot, text: current.text, ...extras(current) }))
       batch.delete(ref(other, id))
     }
     send(batch.commit())

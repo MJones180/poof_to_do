@@ -94,7 +94,7 @@ export async function server(kind: string): Promise<Record<string, any>[]> {
         k,
         v.arrayValue
           ? (v.arrayValue.values ?? []).map((x: any) => x.stringValue ?? Number(x.integerValue))
-          : (v.stringValue ?? Number(v.integerValue ?? v.doubleValue)),
+          : (v.booleanValue ?? v.stringValue ?? Number(v.integerValue ?? v.doubleValue)),
       ])
       out.push({ id: d.name.split('/').pop(), ...Object.fromEntries(fields) })
       const added = out.at(-1)!

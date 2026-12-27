@@ -346,7 +346,8 @@ test('editing: click the words, Enter or leaving saves, Escape and empty keep th
   await add(page, 'first', 'second')
   await texts(page).nth(0).click()
   await edit.fill('changed')
-  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter') // saves, and starts a new one below
+  await page.keyboard.press('Enter') // which goes away if left empty
   await expect(texts(page)).toHaveText(['Changed.', 'Second.'])
   await texts(page).nth(1).click()
   await edit.fill('left')
@@ -782,10 +783,10 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   await press('ArrowUp')
   await on('Three.')
 
-  // Enter edits. Enter again saves and stays put; stepping away saves too.
+  // Enter edits. Enter again saves and starts a new one, and once more comes back; stepping away saves too.
   await press('Enter')
   await page.keyboard.type('!')
-  await press('Enter')
+  await press('Enter', 'Enter')
   await on('Three!')
   await press('ArrowUp', 'Enter')
   await expect(page.getByLabel('Edit task')).toHaveValue('See www.example.com.')
@@ -848,7 +849,7 @@ test('the outlined task: type to edit, delete, indent, reorder, move', async ({ 
   await page.keyboard.type('nt? m/z')
   await expect(page.getByLabel('Edit task')).toHaveValue('Onent? m/z.')
   await page.keyboard.type('.')
-  await press(page, 'Enter')
+  await press(page, 'Enter', 'Enter')
   await on('Onent? m/z.')
   await press(page, 'ArrowDown', '!', 'Escape')
   await on('Two.')
@@ -903,7 +904,7 @@ test('undo: moves, edits, order and indents, newest first', async ({ page, isMob
   await press(page, 'Tab') // indent
   await expect.poll(async () => (await server('dailyTasks')).map((t) => t.indent).sort()).toEqual([0, 1, 2])
   await page.keyboard.type(' more') // edit
-  await press(page, 'Enter')
+  await press(page, 'Enter', 'Enter')
   await expect(texts(page)).toHaveText(['Two.', 'One more.', 'Under.'])
   await openMove(page, 'one more')
   await page.getByRole('dialog').getByRole('button', { name: 'Tomorrow' }).click()

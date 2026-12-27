@@ -4,19 +4,21 @@
 // folded: the nested tasks tucked away under this one. Listing them by ID means a task
 // that lands here later, from anywhere, is never hidden by surprise.
 export type Ordered = { id: string; order: number; indent?: number; folded?: string[] }
-export type DailyTask = Ordered & { text: string; date: string }
+// A task's own words. A starred one stands out in bold green.
+export type Task = Ordered & { text: string; starred?: boolean }
+export type DailyTask = Task & { date: string }
 // When a daily task shows up. Missing fields mean all seven days, for good.
 export type Repeat = {
   days?: number[] // weekdays, 0 = Sunday
   start?: string // first and last date it shows up
   end?: string
 }
-export type EverydayTask = Ordered & Repeat & { text: string; categoryId?: string }
+export type EverydayTask = Task & Repeat & { categoryId?: string }
 // A heading that daily tasks can sit under. It lives on its own, whatever happens to them.
 export type Category = Ordered & { name: string }
 export type Dismissal = { id: string; everydayTaskId: string; date: string }
 export type Collection = Ordered & { name: string; collapsed?: boolean }
-export type CollectionTask = Ordered & { text: string; collectionId: string }
+export type CollectionTask = Task & { collectionId: string }
 
 // Dates are local-time YYYY-MM-DD strings, so they compare correctly as text.
 export function dateKey(d = new Date()): string {
@@ -79,6 +81,9 @@ export function capital(text: string): string {
 
 // False once everything but the closing period has been cleared away.
 export const hasWords = (text: string) => /[^\s.…]/.test(text)
+
+// Whether nothing but closing punctuation is left.
+export const onlyEnding = (text: string) => /^[\s.…?!:]*$/.test(text)
 
 export function byOrder(a: Ordered, b: Ordered): number {
   return a.order - b.order || (a.id < b.id ? -1 : 1)
@@ -198,6 +203,34 @@ export function between(before: number | undefined, after: number | undefined, n
   )
   const all = [before ?? -Infinity, ...orders, after ?? Infinity]
   return all.every((o, i) => i === 0 || all[i - 1]! < o) ? orders : null
+}
+
+// Where a new task goes to sit right below another on screen, and how far in. Below a task
+// with nested ones showing, it becomes the first of those, or it would take them over.
+export function spotBelow(list: Ordered[], index: number): { at: number; indent: number } {
+  const hidden = hiddenIn(list)
+  const end = index + withNested(list, index).length
+  let at = index + 1
+  while (at < end && hidden.has(list[at]!.id)) at++
+  return { at, indent: (at < end ? list[at]! : list[index]!).indent ?? 0 }
+}
+
+// Orders for n new items at a place in a list. When its neighbors leave no room between
+// them, the whole list is respaced too.
+export type Room = { orders: number[]; changes: Ordered[] }
+export function makeRoom(list: Ordered[], at: number, n: number): Room {
+  if (at >= list.length) {
+    const order = nextOrder(list)
+    return { orders: Array.from({ length: n }, (_, i) => order + i), changes: [] }
+  }
+  const orders = between(list[at - 1]?.order, list[at]!.order, n)
+  if (orders) return { orders, changes: [] }
+  const last = Math.max(...list.map((t) => t.order))
+  const nth = (i: number) => last - (list.length + n - 1 - i) * 1000
+  return {
+    orders: Array.from({ length: n }, (_, i) => nth(at + i)),
+    changes: list.map((t, i) => ({ id: t.id, order: nth(i < at ? i : i + n) })),
+  }
 }
 
 // The order changes needed to drag an item, and what's nested under it, to where

@@ -28,6 +28,7 @@ test('the task reached with the arrow keys is outlined in Safari', async ({ page
   await expect(outlined).toHaveCount(0)
   await texts(page).first().click()
   await expect(outlined).toHaveCount(0)
+  await page.keyboard.press('Enter') // starts a new one below
   await page.keyboard.press('Enter')
   await expect(outlined).toHaveText('One.')
 
