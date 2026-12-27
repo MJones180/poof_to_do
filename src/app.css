@@ -1,10 +1,12 @@
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; }
+/* What's scrolled to stays clear of the header. */
+html { -webkit-text-size-adjust: 100%; scrollbar-gutter: stable; scroll-padding-top: calc(100px + env(safe-area-inset-top)); }
 html:has(dialog[open]) { overflow: hidden; }
 
 body {
   margin: 0;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--text);
   font: 18px/1.6 var(--body);
@@ -18,6 +20,7 @@ body {
   min-height: 100dvh;
   margin-inline: auto;
   padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+  --under: 14px;
 }
 
 h1, h2, h3 { margin: 0; font-family: var(--heading); font-weight: 700; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
@@ -67,7 +70,10 @@ button:disabled { cursor: default; }
 .options .icon-more { display: none; }
 
 /* Header */
-header { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px 28px; padding-block: 28px 0; }
+/* Stays at the top, a little slimmer once you scroll. */
+header { --above: 28px; position: sticky; z-index: 2; top: -14px; display: flex; align-items: center; gap: 12px 28px; margin-top: calc(-1 * env(safe-area-inset-top)); padding-block: calc(var(--above) + env(safe-area-inset-top)) var(--under); }
+/* As wide as the window, fading out over what scrolls under it. */
+header::before { content: ""; position: absolute; z-index: -1; inset: 0 calc(50% - 50vw) -12px; background: linear-gradient(var(--bg) calc(100% - 12px), transparent); pointer-events: none; }
 .wordmark, .logo { display: inline-flex; align-items: center; gap: .3em; }
 .wordmark .icon, .logo .icon { width: 1.15em; height: 1.15em; color: var(--accent); }
 .wordmark { font: 700 26px/1 var(--heading); letter-spacing: -0.02em; color: var(--text); }
@@ -84,7 +90,7 @@ nav a[aria-current] { background: var(--surface); }
 .syncing::before { content: ""; width: 20px; height: 20px; border: 3px solid var(--range); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; }
 
 /* Pages */
-main { flex: 1; padding-block: var(--gap); }
+main { flex: 1; padding-block: calc(var(--gap) - var(--under)) var(--gap); }
 main, .page { animation: arrive .4s var(--ease); }
 .title { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: clamp(24px, 4vw, 40px); }
 .title h1 { flex: 0 1 auto; }
@@ -239,7 +245,9 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 .editing::after { content: attr(data-value) " "; visibility: hidden; white-space: pre-wrap; }
 .editing::after, .editing textarea { grid-area: 1 / 1; overflow-wrap: anywhere; }
 .editing textarea { margin: 0; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; resize: none; overflow: hidden; }
-.row:has(> .slide textarea) { box-shadow: 0 0 0 3px var(--primary-1); }
+/* Around the whole row, but drawn by the box you type in, so it always goes away with it. With
+   :has() on the row instead, Safari could leave it behind. */
+.slide > .editing::before { content: ""; position: absolute; inset: 0; border-radius: 24px; box-shadow: 0 0 0 3px var(--primary-1); pointer-events: none; }
 .grip {
   flex: none;
   display: grid;
@@ -432,6 +440,12 @@ h3 + .choices { margin-top: 12px; }
 /* Hugo peeks over the top of today's box. */
 .hugo { position: relative; isolation: isolate; }
 .hugo > img { position: absolute; z-index: -1; right: 56px; bottom: calc(100% - 6px); width: auto; height: 138px; pointer-events: none; animation: peek .7s .35s var(--ease) both; }
+/* On Days he's between the date and the buttons. */
+.hugo.middle > img { right: max(180px, 100% - 620px); }
+/* On Collections he leans in from the side of the window, which cuts him off. */
+.title:has(> .hugo-side) { position: relative; isolation: isolate; }
+.hugo-side { --tall: 150px; position: absolute; z-index: -1; top: 50%; right: calc(50% - 50vw); width: var(--tall); height: calc(var(--tall) * 1.2); margin-top: calc(var(--tall) * -.6); overflow: hidden; pointer-events: none; }
+.hugo-side img { position: absolute; top: calc(var(--tall) * .1); right: 0; width: auto; height: var(--tall); rotate: -70deg; animation: lean .7s .35s var(--ease) both; }
 
 /* Settings: a short menu. */
 .settings { display: grid; gap: 10px; margin-top: 20px; }
@@ -454,6 +468,7 @@ h3 + .choices { margin-top: 12px; }
 
 @keyframes arrive { from { opacity: 0; translate: 0 8px; } }
 @keyframes peek { from { transform: translateY(100%); } }
+@keyframes lean { from { translate: 110% 0; } }
 @keyframes spin { to { rotate: 1turn; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes dim { from { opacity: 0; } }
@@ -461,21 +476,27 @@ h3 + .choices { margin-top: 12px; }
 @media (max-width: 640px) {
   body { font-size: 17px; }
   #root { width: calc(100% - 40px); }
-  header { flex-wrap: wrap; justify-content: space-between; padding-top: 20px; }
+  #root { --under: 10px; }
+  header { --above: 20px; top: -10px; flex-wrap: wrap; justify-content: space-between; }
   /* Sits in the gap below the header, so it never moves the page under a finger. */
   /* Sits above any messages, which take up most of the width. */
   .syncing { right: 12px; }
   #root:has(.toast) .syncing { bottom: calc(84px + env(safe-area-inset-bottom)); }
   #root:has(.toast + .toast) .syncing { bottom: calc(144px + env(safe-area-inset-bottom)); }
   #root:has(.toast + .toast + .toast) .syncing { bottom: calc(204px + env(safe-area-inset-bottom)); }
-  .sync { position: absolute; top: 100%; left: 0; font-size: 13px; line-height: 26px; }
+  .sync { position: absolute; top: calc(100% - var(--under)); left: 0; font-size: 13px; line-height: 26px; }
+  .sync > span { padding-right: 12px; border-radius: 13px; background: var(--bg); }
   .wordmark { display: none; }
   nav { gap: 0; margin-left: -12px; }
   nav a { padding: 8px 12px; font-size: 15px; }
-  main { padding-top: 28px; }
+  main { padding-top: calc(28px - var(--under)); }
   .hugo > img { right: 24px; height: 104px; }
+  .hugo.middle > img { right: 60px; }
+  /* With two buttons, they get their own line, clear of him. */
+  .day-nav:has(.button + .round) { flex-basis: 100%; }
+  .hugo-side { --tall: 104px; }
   /* The date wraps before it reaches him. */
-  .title:has(+ .hugo) { padding-right: 116px; }
+  .title:has(+ .hugo:not(.middle)) { padding-right: 116px; }
   .week { gap: 0; margin: 0 -14px 28px; }
   .week > .round { width: 32px; }
   .week-days { gap: 4px; }
@@ -501,6 +522,8 @@ h3 + .choices { margin-top: 12px; }
 }
 @media (max-width: 365px) {
   header { gap: 4px; }
+  .hugo.middle > img { height: 80px; }
+  .hugo-side { --tall: 72px; }
   nav a { padding-inline: 9px; }
   .tools .round { width: 38px; }
 }

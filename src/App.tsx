@@ -817,7 +817,10 @@ function Main({ uid }: { uid: string }) {
                   </button>
                 </div>
               </div>
-              {dayCard}
+              <div className="hugo middle">
+                <img src="/images/hugo.webp" width="313" height="400" alt="" />
+                {dayCard}
+              </div>
             </div>
           </main>
         )}
@@ -826,6 +829,9 @@ function Main({ uid }: { uid: string }) {
           <main>
             <div className="title">
               <h1>Collections</h1>
+              <div className="hugo-side">
+                <img src="/images/hugo.webp" width="313" height="400" alt="" />
+              </div>
             </div>
             {collectionCards}
             <div className="new-collection">
