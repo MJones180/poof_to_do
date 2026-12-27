@@ -227,14 +227,30 @@ export function setCollapsed(id: string, collapsed: boolean) {
 export type Patch = { id: string } & Record<string, unknown>
 export function patch(kind: OrderedKind, patches: Patch[]) {
   for (let i = 0; i < patches.length; i += 400) {
+    const part = patches.slice(i, i + 400)
+    const mine = ++change
     const batch = writeBatch(db)
-    for (const { id, ...fields } of patches.slice(i, i + 400)) {
+    for (const { id, ...fields } of part) {
       const values = Object.entries(locked(fields)).map(([k, v]) => [k, v === undefined ? deleteField() : v])
       batch.update(ref(kind, id), Object.fromEntries(values))
+      Object.keys(fields).forEach((k) => changed.set(`${id}/${k}`, mine))
     }
-    send(batch.commit())
+    send(
+      batch.commit().catch((error) => {
+        if (error.code !== 'not-found' || part.length < 2) throw error
+        // One of these was deleted or moved on another device, which turns away the whole batch.
+        // Save the rest one by one, except what has been changed again since.
+        for (const { id, ...fields } of part) {
+          const still = Object.entries(fields).filter(([k]) => changed.get(`${id}/${k}`) === mine)
+          if (still.length) patch(kind, [{ id, ...Object.fromEntries(still) }])
+        }
+      }),
+    )
   }
 }
+// Which change last touched each field.
+let change = 0
+const changed = new Map<string, number>()
 
 export type Target = { date: string } | { collectionId: string }
 

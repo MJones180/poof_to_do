@@ -133,8 +133,10 @@ export function AddForm(props: {
   onAdd: (items: NewTask[]) => void
   nested?: boolean
   icon?: 'plus'
+  locked?: boolean // nothing can be added until it's unlocked
 }) {
-  const { label, place, onAdd, nested } = props
+  const { place, onAdd, nested, locked } = props
+  const label = locked ? `Unlock to ${props.label[0]!.toLowerCase()}${props.label.slice(1)}` : props.label
   const [text, setDraft] = useState(() => loadDraft(place, dateKey()))
   function setText(next: string) {
     setDraft(next)
@@ -147,6 +149,7 @@ export function AddForm(props: {
 
   // Several pasted lines become several tasks.
   function submit(words = text) {
+    if (locked) return
     if (hasWords(words)) {
       onAdd([{ text: words.trim(), indent }])
       setText('')
@@ -170,17 +173,18 @@ export function AddForm(props: {
 
   return (
     <form
-      className={`add${props.icon ? ' add-new' : ''}${text.length > 24 ? ' long' : ''}`}
+      className={`add${props.icon ? ' add-new' : ''}${text.length > 24 ? ' long' : ''}${locked ? ' shut' : ''}`}
       onSubmit={(e) => {
         e.preventDefault()
         submit()
       }}
     >
-      {props.icon && <Icon name={props.icon} />}
+      {locked ? <Icon name="lock" /> : props.icon && <Icon name={props.icon} />}
       <span className="editing" data-value={text} style={{ paddingLeft: `min(${indent * 24}px, 40%)` }}>
         <textarea
           ref={input}
           rows={1}
+          disabled={locked}
           onPaste={paste}
           value={text}
           onChange={(e) => {
@@ -242,7 +246,7 @@ export function AddForm(props: {
           </button>
         </>
       )}
-      <button className="button" type="submit" hidden={!hasWords(text)} onPointerDown={keepFocus}>
+      <button className="button" type="submit" hidden={locked || !hasWords(text)} onPointerDown={keepFocus}>
         Add
       </button>
     </form>

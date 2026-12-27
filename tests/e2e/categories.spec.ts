@@ -164,3 +164,37 @@ test('categories show in the backup and in search', async ({ page, isMobile }) =
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download backup' }).click()])
   expect(await readFile(await file.path(), 'utf8')).toContain('DAILY: MORNING\n- Water.')
 })
+
+test('daily tasks and categories can only be added once the popup is unlocked', async ({ page, isMobile }) => {
+  await signIn(page)
+  await page.getByRole('button', { name: 'Edit daily tasks' }).click()
+  const popup = page.getByRole('dialog')
+  const boxes = popup.locator('.add textarea')
+  await expect(boxes).toHaveCount(2)
+  await expect(popup.getByLabel('Unlock to add a daily task')).toBeDisabled()
+  await expect(popup.getByLabel('Unlock to add a category')).toBeDisabled()
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-daily-shut.png` })
+  // The arrow keys can't get in either.
+  if (!isMobile) {
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.type('sneaky')
+    await page.keyboard.press('Enter')
+    await expect(popup.locator('.repeating .text')).toHaveCount(0)
+  }
+  await popup.getByRole('button', { name: 'Unlock daily tasks' }).click()
+  await popup.getByLabel('Add a daily task').fill('water')
+  await page.keyboard.press('Enter')
+  await popup.getByLabel('New category').fill('health')
+  await page.keyboard.press('Enter')
+  await expect(popup.locator('.repeating .text')).toHaveText(['Water.'])
+  await expect(popup.getByRole('region', { name: 'Health' })).toBeVisible()
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-daily-open.png` })
+  // Half-typed words wait behind the lock.
+  await popup.getByLabel('Add a daily task').fill('walk')
+  await popup.getByRole('button', { name: 'Lock daily tasks', exact: true }).click()
+  await expect(boxes.first()).toBeDisabled()
+  await expect(popup.getByRole('button', { name: 'Add', exact: true })).toHaveCount(0)
+  await popup.getByRole('button', { name: 'Unlock daily tasks' }).click()
+  await expect(popup.getByLabel('Add a daily task')).toHaveValue('walk')
+})

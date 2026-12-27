@@ -820,7 +820,7 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
 
   // The everyday popup keeps the arrows to itself.
   await press('Escape')
-  await page.getByRole('button', { name: 'Edit daily tasks' }).click()
+  await editEveryday(page)
   await page.getByLabel('New category').focus()
   await press('ArrowUp')
   await expect(page.getByRole('dialog').locator('.text:focus')).toHaveText('Water.')

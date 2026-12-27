@@ -1,5 +1,15 @@
 import { onAuthStateChanged, signInWithEmailAndPassword, type User } from 'firebase/auth'
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import { cleanKey, deriveFrom, forgetLock, loadLock, saveLock, setLock } from './crypto'
 import * as store from './data'
 import { KeyInput } from './KeyInput'
@@ -429,7 +439,26 @@ function Main({ uid }: { uid: string }) {
   const cleared = data.everydayDismissals.filter((d) => d.date === day && scheduled.some((t) => t.id === d.everydayTaskId))
 
   // Goes away by itself once the task is moved or deleted.
-  const suggested = suggestion && daily.find((t) => t.id === suggestion.id)
+  // So does a day that has arrived.
+  const suggested = suggestion && suggestion.date >= today && suggestion.date !== day && daily.find((t) => t.id === suggestion.id)
+  // Answered from the keyboard, you're back where you were typing. A tap must not open a phone's keyboard.
+  const backToAdding = (e: { detail: number }) => {
+    if (!e.detail) document.querySelector<HTMLElement>('main .add textarea')?.focus()
+  }
+  function suggestKeys(e: KeyboardEvent<HTMLElement>) {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return
+    const by = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!by && e.key !== 'Escape') return
+    // Otherwise Left and Right would change the day.
+    e.preventDefault()
+    if (by) {
+      const buttons = [...e.currentTarget.querySelectorAll('button')]
+      buttons[buttons.indexOf(e.target as HTMLButtonElement) + by]?.focus()
+    } else {
+      setSuggestion(null)
+      backToAdding({ detail: 0 })
+    }
+  }
   const dayCard = (
     <DropCard list={`day:${day}`}>
       <section className="everyday" aria-label="Daily">
@@ -503,18 +532,32 @@ function Main({ uid }: { uid: string }) {
           onMove={openMove}
         />
         {suggestion && suggested && (
-          <div className="suggest" role="group" aria-label="Move to another day?">
+          <div className="suggest" role="group" aria-label="Move to another day?" onKeyDown={suggestKeys}>
             <p>
               Move “<span>{suggested.text}</span>” to another day?
             </p>
             <div className="choices">
-              <button className="button" type="button" onClick={() => move(suggested, { date: suggestion.date })}>
+              <button
+                className="button"
+                type="button"
+                onClick={(e) => {
+                  move(suggested, { date: suggestion.date })
+                  backToAdding(e)
+                }}
+              >
                 {dayLabel(suggestion.date, today)}
               </button>
               <button className="button quiet" type="button" onClick={() => openMove(suggested)}>
                 Another day
               </button>
-              <button className="button quiet" type="button" onClick={() => setSuggestion(null)}>
+              <button
+                className="button quiet"
+                type="button"
+                onClick={(e) => {
+                  setSuggestion(null)
+                  backToAdding(e)
+                }}
+              >
                 Keep here
               </button>
             </div>
@@ -830,7 +873,8 @@ function Main({ uid }: { uid: string }) {
           onMove={(target) => move(open.task, target)}
           onDelete={() => {
             close()
-            onDelete(open.task)
+            // As it is now: it may have been indented since the popup opened.
+            onDelete(blockOf(open.task)[0]!)
           }}
           onClose={close}
         />
@@ -887,21 +931,28 @@ function Main({ uid }: { uid: string }) {
           }
         >
           <p className="sheet-text">
-            These come back on their own. {unlocked ? 'Tap a schedule to change it.' : 'Tap the lock to make changes.'}
+            These come back on their own. {unlocked ? 'Tap a schedule to change it.' : 'Tap the lock to add or change them.'}
           </p>
           <div className="new-daily">
             <AddForm
               label="Add a daily task"
               place="daily"
+              locked={!unlocked}
               onAdd={(items) => {
                 const place = addTo ? { categoryId: addTo } : {}
                 added(items, store.addEveryday(items, repeating, place), place)
               }}
             />
             {categories.length > 0 && (
-              <label className="add-to">
+              <label className={unlocked ? 'add-to' : 'add-to shut'}>
                 Add to
-                <CategoryMenu label="Category for new tasks" value={addTo} categories={categories} onChange={setPicked} />
+                <CategoryMenu
+                  label="Category for new tasks"
+                  value={addTo}
+                  categories={categories}
+                  disabled={!unlocked}
+                  onChange={setPicked}
+                />
               </label>
             )}
           </div>
@@ -956,9 +1007,10 @@ function Main({ uid }: { uid: string }) {
           </div>
           <div className="new-category">
             <AddForm
-              label="New category"
+              label={unlocked ? 'New category' : 'Add a category'}
               place="categories"
               icon="plus"
+              locked={!unlocked}
               onAdd={(items) =>
                 store.addCategories(
                   items.map((t) => t.text),
@@ -1093,6 +1145,7 @@ const SHORTCUTS = [
   ['T', 'Today'],
   ['↑ ↓', 'Previous or next task'],
   ['Enter', 'Edit the task, or just start typing'],
+  ['↓, then ← →', 'Choose a suggested day, right after adding a task'],
   ['Delete', 'Delete the task'],
   ['⌥M', 'Move the task'],
   ['Tab', 'Indent the task'],
@@ -1185,9 +1238,20 @@ function DailyGroup({ id, name, children }: { id: string; name?: string; childre
   )
 }
 
-function CategoryMenu(props: { label: string; value: string; categories: Category[]; onChange: (id: string) => void }) {
+function CategoryMenu(props: {
+  label: string
+  value: string
+  categories: Category[]
+  disabled?: boolean
+  onChange: (id: string) => void
+}) {
   return (
-    <select aria-label={props.label} value={props.value} onChange={(e) => props.onChange(e.target.value)}>
+    <select
+      aria-label={props.label}
+      value={props.value}
+      disabled={props.disabled}
+      onChange={(e) => props.onChange(e.target.value)}
+    >
       <option value="">No category</option>
       {props.categories.map((c) => (
         <option key={c.id} value={c.id}>

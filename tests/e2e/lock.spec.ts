@@ -1,11 +1,13 @@
 import { expect } from '@playwright/test'
-import { addEveryday, closeSheet, everyday, signIn, test } from './helpers'
+import { addEveryday, closeSheet, editEveryday, everyday, signIn, test } from './helpers'
 
 test('daily tasks are only edited in their popup, once it is unlocked', async ({ page, isMobile }) => {
   await signIn(page)
   await addEveryday(page, 'water')
-  await page.getByRole('button', { name: 'Edit daily tasks' }).click()
+  await editEveryday(page)
   await page.getByLabel('Add a daily task').fill('see https://mjones.page/a')
+  await page.keyboard.press('Enter')
+  await page.getByLabel('New category').fill('morning')
   await page.keyboard.press('Enter')
   await closeSheet(page)
   const shot = (name: string) => page.screenshot({ path: `test-results/shots/${test.info().project.name}-${name}.png` })
@@ -33,15 +35,15 @@ test('daily tasks are only edited in their popup, once it is unlocked', async ({
       return { x: task!.x - title!.x, y: task!.y - title!.y }
     })
 
-  // The popup opens locked: nothing in it can be changed, but tasks can still be added.
+  // The popup opens locked: nothing in it can be added or changed.
   await page.getByRole('button', { name: 'Edit daily tasks' }).click()
   const sheet = page.getByRole('dialog', { name: 'Daily' })
   const lock = sheet.getByRole('button', { name: 'Lock daily tasks', exact: true })
   const unlock = sheet.getByRole('button', { name: 'Unlock daily tasks' })
   const controls = sheet.getByRole('button', { name: /^(Remove from daily|When|Reorder)/ })
-  await sheet.getByLabel('New category').fill('morning')
-  await page.keyboard.press('Enter')
   await expect(sheet.locator('.category-head .text')).toHaveText('Morning')
+  await expect(sheet.locator('.add textarea:enabled')).toHaveCount(0)
+  await expect(sheet.getByLabel('Category for new tasks')).toBeDisabled()
   await expect(controls).toHaveCount(0)
   await sheet.locator('.category-head .text').click()
   await sheet.locator('.repeating .text').first().click()

@@ -151,7 +151,7 @@ export function rowKeys(actions: {
 }
 
 // Up and Down step through the tasks on screen, in the order they appear, along with the
-// boxes for adding more. While editing, stepping away saves, just like clicking away.
+// boxes for adding more and a suggested day. While editing, stepping away saves, just like clicking away.
 export function useTaskArrows() {
   useEffect(() => {
     // Where the last step landed, to carry on from if that task then gets deleted.
@@ -162,7 +162,9 @@ export function useTaskArrows() {
       const target = e.target as HTMLElement
       if (target instanceof HTMLSelectElement) return
       const inTask = target.closest('.slide')?.querySelector<HTMLElement>('.text')
-      const here = inTask ?? target.closest<HTMLElement>('.add :is(input, textarea), .found button')
+      // A suggestion is one stop. Left and Right move between its buttons.
+      const suggested = target.closest('.suggest')?.querySelector<HTMLElement>('button')
+      const here = inTask ?? suggested ?? target.closest<HTMLElement>('.add :is(input, textarea), .found button')
       if (target.closest('.grip') || (!here && target.closest('input, textarea'))) return
       if (target instanceof HTMLTextAreaElement) {
         // In a task that wraps, the arrows move between its lines first.
@@ -171,7 +173,8 @@ export function useTaskArrows() {
         if (wraps && target.selectionStart !== (by < 0 ? 0 : target.value.length)) return
       }
       const root = document.querySelector('dialog[open]') ?? document.querySelector('main')
-      const stops = [...(root?.querySelectorAll<HTMLElement>('.slide .text, .add :is(input, textarea), .found button') ?? [])]
+      const all = '.slide .text, .add :is(input, textarea):enabled, .suggest button:first-child, .found button'
+      const stops = [...(root?.querySelectorAll<HTMLElement>(all) ?? [])]
       let next: number
       if (here) next = stops.indexOf(here) + by
       else if (last && !last.el.isConnected && last.page === location.hash) next = by > 0 ? last.index : last.index - 1
