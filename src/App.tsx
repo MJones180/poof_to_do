@@ -77,8 +77,18 @@ export function App() {
   // Signing in to the same account again doesn't count as a change, so check once more.
   const [, recheck] = useReducer((n: number) => n + 1, 0)
   // While signing out the page is about to reload, so show nothing that could be typed into.
-  if (user === undefined || store.isLeaving()) return null
+  if (store.isLeaving()) return null
+  if (user === undefined) return <Loading />
   return user && loadLock(user.email) ? <Main uid={user.uid} /> : <SignIn onDone={recheck} />
+}
+
+// Only shows if it takes more than a moment.
+function Loading() {
+  return (
+    <main className="signin">
+      <p className="message slow">Loading your tasks</p>
+    </main>
+  )
 }
 
 function SignIn({ onDone }: { onDone: () => void }) {
@@ -265,13 +275,7 @@ function Main({ uid }: { uid: string }) {
       </main>
     )
   }
-  if (!ready) {
-    return (
-      <main className="signin">
-        <p className="message slow">Loading your tasks</p>
-      </main>
-    )
-  }
+  if (!ready) return <Loading />
 
   const close = () => setOpen(null)
 
