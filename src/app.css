@@ -442,10 +442,11 @@ h3 + .choices { margin-top: 12px; }
 .hugo > img { position: absolute; z-index: -1; right: 56px; bottom: calc(100% - 6px); width: auto; height: 138px; pointer-events: none; animation: peek .7s .35s var(--ease) both; }
 /* On Days he's between the date and the buttons. */
 .hugo.middle > img { right: max(180px, 100% - 620px); }
-/* On Collections he leans in from the side of the window, which cuts him off. */
-.title:has(> .hugo-side) { position: relative; isolation: isolate; }
-.hugo-side { --tall: 150px; position: absolute; z-index: -1; top: 50%; right: calc(50% - 50vw); width: var(--tall); height: calc(var(--tall) * 1.2); margin-top: calc(var(--tall) * -.6); overflow: hidden; pointer-events: none; }
-.hugo-side img { position: absolute; top: calc(var(--tall) * .1); right: 0; width: auto; height: var(--tall); rotate: -70deg; animation: lean .7s .35s var(--ease) both; }
+/* On Collections there's less room above the box, so he shrinks to keep his ears clear of the header. */
+.hugo.boxes > img { height: min(138px, 15vw); }
+/* With no collections yet, he sits on the box for adding one. */
+.hugo.boxes:not(:has(.card)) > img { bottom: 100%; }
+.hugo.boxes:not(:has(.card)) .new-collection { margin-top: 0; }
 
 /* Settings: a short menu. */
 .settings { display: grid; gap: 10px; margin-top: 20px; }
@@ -468,7 +469,6 @@ h3 + .choices { margin-top: 12px; }
 
 @keyframes arrive { from { opacity: 0; translate: 0 8px; } }
 @keyframes peek { from { transform: translateY(100%); } }
-@keyframes lean { from { translate: 110% 0; } }
 @keyframes spin { to { rotate: 1turn; } }
 @keyframes fade { from { opacity: 0; } }
 @keyframes dim { from { opacity: 0; } }
@@ -492,11 +492,11 @@ h3 + .choices { margin-top: 12px; }
   main { padding-top: calc(28px - var(--under)); }
   .hugo > img { right: 24px; height: 104px; }
   .hugo.middle > img { right: 60px; }
+  .hugo.boxes > img { height: 80px; }
   /* With two buttons, they get their own line, clear of him. */
   .day-nav:has(.button + .round) { flex-basis: 100%; }
-  .hugo-side { --tall: 104px; }
   /* The date wraps before it reaches him. */
-  .title:has(+ .hugo:not(.middle)) { padding-right: 116px; }
+  .title:has(+ .hugo:not(.middle, .boxes)) { padding-right: 116px; }
   .week { gap: 0; margin: 0 -14px 28px; }
   .week > .round { width: 32px; }
   .week-days { gap: 4px; }
@@ -523,7 +523,7 @@ h3 + .choices { margin-top: 12px; }
 @media (max-width: 365px) {
   header { gap: 4px; }
   .hugo.middle > img { height: 80px; }
-  .hugo-side { --tall: 72px; }
+  .title:has(+ .boxes) h1 { font-size: 36px; }
   nav a { padding-inline: 9px; }
   .tools .round { width: 38px; }
 }

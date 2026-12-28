@@ -833,23 +833,23 @@ function Main({ uid }: { uid: string }) {
           <main>
             <div className="title">
               <h1>Collections</h1>
-              <div className="hugo-side">
-                <img src="/images/hugo.webp" width="313" height="400" alt="" />
-              </div>
             </div>
-            {collectionCards}
-            <div className="new-collection">
-              <AddForm
-                label="New collection"
-                place="collections"
-                icon="plus"
-                onAdd={(items) =>
-                  store.addCollections(
-                    items.map((t) => t.text),
-                    collections,
-                  )
-                }
-              />
+            <div className="hugo boxes">
+              <img src="/images/hugo.webp" width="313" height="400" alt="" />
+              {collectionCards}
+              <div className="new-collection">
+                <AddForm
+                  label="New collection"
+                  place="collections"
+                  icon="plus"
+                  onAdd={(items) =>
+                    store.addCollections(
+                      items.map((t) => t.text),
+                      collections,
+                    )
+                  }
+                />
+              </div>
             </div>
           </main>
         )}

@@ -29,6 +29,38 @@ test('Hugo is on all three pages, without widening them', async ({ page }) => {
   }
 })
 
+test('Hugo sits on the first box on Collections, clear of the title', async ({ page, isMobile }) => {
+  await signIn(page)
+  await page.getByRole('link', { name: 'Collections', exact: true }).click()
+  const hugo = page.locator('main img[src*=hugo]')
+  const check = async (box: string, shot: string) => {
+    for (const width of isMobile ? [320, 365, 393] : [641, 700, 920, 1280]) {
+      await page.setViewportSize({ width, height: 720 })
+      await page.waitForTimeout(1200)
+      const him = (await hugo.boundingBox())!
+      const top = (await page.locator(box).first().boundingBox())!.y
+      expect(Math.abs(him.y + him.height - top)).toBeLessThanOrEqual(7)
+      const title = await page.locator('h1').evaluate((h) => {
+        const range = document.createRange()
+        range.selectNodeContents(h)
+        return { right: range.getBoundingClientRect().right, lines: new Set([...range.getClientRects()].map((r) => r.top)).size }
+      })
+      expect(title.lines).toBe(1)
+      expect(him.x).toBeGreaterThan(title.right)
+      const header = (await page.locator('header').boundingBox())!
+      expect(him.y).toBeGreaterThanOrEqual(header.y + header.height)
+      await page.screenshot({ path: `test-results/shots/hugo-${shot}-${width}.png` })
+    }
+  }
+  await check('.new-collection', 'empty')
+  await page.getByLabel('New collection').click()
+  await page.keyboard.type('Books')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('main .card')).toHaveCount(1)
+  await page.locator('h1').click()
+  await check('main .card', 'boxes')
+})
+
 test('the border around a task goes away once a new one is started below', async ({ page, isMobile }) => {
   test.skip(isMobile, 'needs a keyboard')
   await signIn(page)
