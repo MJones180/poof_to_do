@@ -168,7 +168,7 @@ export async function swipe(row: Locator, dx: number) {
 const touch = (page: Page) => page.evaluate(() => matchMedia('(hover: none)').matches)
 type Scope = Page | Locator
 const pageOf = (s: Scope): Page => ('page' in s ? s.page() : s)
-export async function del(scope: Scope, text: string, label = 'Delete') {
+export async function del(scope: Scope, text: string, label = 'Done') {
   const button = pageOf(scope).getByRole('button', { name: `${label}: ${text}` })
   if (await touch(pageOf(scope))) await swipe(scope.locator('.row', { has: button }).last(), -120)
   else await scope.getByRole('button', { name: `${label}: ${text}` }).click()

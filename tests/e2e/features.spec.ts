@@ -82,6 +82,64 @@ test('Enter at the end of a task starts a new one right below', async ({ page, i
   await expect(texts(page)).toHaveText(all)
 })
 
+test('Enter at the start of a task starts a new one right above', async ({ page, isMobile }) => {
+  await signIn(page)
+  await add(page, 'one', 'two', 'three')
+  await expect(texts(page)).toHaveCount(3)
+  const above = async (n: number) => {
+    await texts(page).nth(n).click()
+    await caret(page, 0)
+    await page.keyboard.press('Enter')
+    await expect(fresh(page)).toBeFocused()
+  }
+  // Several in a row stay in the order they're typed.
+  await above(1)
+  const y = async (at: Locator) => (await at.boundingBox())!.y
+  await page.waitForTimeout(350)
+  expect(await y(fresh(page))).toBeGreaterThan(await y(texts(page).nth(0)))
+  expect(await y(fresh(page))).toBeLessThan(await y(texts(page).filter({ hasText: 'Two.' })))
+  await page.screenshot({ path: `test-results/shots/${test.info().project.name}-new-above.png` })
+  for (const t of ['a', 'b', 'c']) {
+    await page.keyboard.type(t)
+    await page.keyboard.press('Enter')
+    await expect(fresh(page)).toBeFocused()
+  }
+  await expect(texts(page).filter({ hasText: 'C.' })).toBeVisible()
+  await page.keyboard.press('Enter') // nothing typed: back on the task it started from
+  await expect(fresh(page)).toHaveCount(0)
+  await expect(texts(page)).toHaveText(['One.', 'A.', 'B.', 'C.', 'Two.', 'Three.'])
+  if (!isMobile) await expect(texts(page).nth(4)).toBeFocused()
+
+  // Above the very first one, with an edit saved on the way. Clicking away keeps the new one.
+  await texts(page).first().click()
+  await edit(page).fill('One more.')
+  await caret(page, 0)
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('top')
+  await page.locator('h1').click()
+  const all = ['Top.', 'One more.', 'A.', 'B.', 'C.', 'Two.', 'Three.']
+  await expect(texts(page)).toHaveText(all)
+  // Escape drops it.
+  await above(3)
+  await page.keyboard.type('dropped')
+  await page.keyboard.press('Escape')
+  await expect(fresh(page)).toHaveCount(0)
+  await expect(texts(page)).toHaveText(all)
+  await synced(page)
+  await expect.poll(() => inOrder()).toEqual(all)
+
+  // Above a nested task, it's nested just as far.
+  await texts(page).nth(2).click()
+  await caret(page, 0)
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Escape')
+  await above(2)
+  await page.keyboard.type('sibling')
+  await page.locator('h1').click()
+  await synced(page)
+  await expect.poll(() => inOrder()).toEqual(['Top.', 'One more.', ' Sibling.', ' A.', 'B.', 'C.', 'Two.', 'Three.'])
+})
+
 test('clicking away from a new task lands where it was aimed', async ({ page, isMobile }) => {
   await signIn(page)
   await add(page, 'one', 'two', 'three', 'four')
@@ -104,7 +162,7 @@ test('clicking away from a new task lands where it was aimed', async ({ page, is
     await press(page.getByRole('button', { name: 'Move to: Three.' }))
     await expect(page.getByRole('dialog')).toContainText('Three.')
     await page.getByRole('button', { name: 'Delete this task' }).tap()
-  } else await press(page.getByRole('button', { name: 'Delete: Three.' }))
+  } else await press(page.getByRole('button', { name: 'Done: Three.' }))
   await expect(fresh(page)).toHaveCount(0)
   await expect(texts(page)).toHaveText(['One.', 'Two.', 'Four.'])
   // With words, it's added, and the click opens the task it was on.
@@ -271,13 +329,15 @@ for (const seed of [1, 2, 3, 4]) {
       const name = list[at]!
       log.push(`${roll} on ${name}`)
       if (roll < 45 || list.length < 3) {
+        const above = rand(3) === 0
         await texts(page).nth(at).click()
+        if (above) await caret(page, 0)
         await page.keyboard.press('Enter')
         const many = 1 + rand(4)
         for (let i = 0; i < many; i++) {
           await page.keyboard.type(`a${n}`)
           if (i < many - 1 || rand(2)) await page.keyboard.press('Enter')
-          list.splice(at + 1 + i, 0, `A${n++}.`)
+          list.splice(at + (above ? 0 : 1) + i, 0, `A${n++}.`)
         }
         if (rand(2)) await page.locator('h1').click()
         else {

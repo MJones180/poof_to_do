@@ -46,7 +46,7 @@ function entered({ target, nativeEvent }: ChangeEvent<HTMLTextAreaElement>): str
 }
 const oneLine = (text: string) => text.replace(/\s*\n\s*/g, ' ')
 
-// On touch screens a row slides: left to delete, right to move.
+// On touch screens a row slides: left when it's done, right to move.
 export function Slide(props: {
   onLeft?: () => void
   onRight?: () => void
@@ -353,13 +353,13 @@ function Words({
 }
 
 // Click the words to change them. Enter or clicking away saves, Escape cancels.
-// Enter at the end also starts a new task below. With no words left, Enter or Backspace deletes.
+// Enter at the start or end also starts a new task above or below. With no words left, Enter or Backspace deletes.
 export function TaskText(props: {
   text: string
   label?: string
   onSave?: (text: string) => void // without it, the words can't be edited
   onShift?: (by: 1 | -1) => void
-  onNext?: () => void
+  onNext?: (above: boolean) => void
   onDelete?: () => void
   asks?: boolean // deleting asks first
   tucked?: number
@@ -453,9 +453,10 @@ export function TaskText(props: {
             if (cleared(done)) return remove(e.target.closest('.row')!, 'focus')
             if (live.current) live.current.text = done
             save()
-            if (onNext && hasWords(done) && onlyEnding(done.slice(e.target.selectionStart - 1))) {
+            const at = e.target.selectionStart - 1
+            if (onNext && hasWords(done) && (!at || onlyEnding(done.slice(at)))) {
               setStay(false)
-              onNext()
+              onNext(!at)
             }
             return
           }
@@ -519,18 +520,18 @@ export function DeleteButton(props: { label: string; text: string; icon?: IconNa
         onDelete()
       }}
     >
-      <Icon name={props.icon ?? 'close'} />
+      <Icon name={props.icon ?? 'check'} />
     </button>
   )
 }
 
-// A task being typed right below another. Enter adds it and starts the next one.
+// A task being typed right above or below another. Enter adds it and starts the next one.
 function NewRow(props: {
   indent: number
   nested?: boolean
   onIndent: (indent: number) => void
   onAdd: (items: NewTask[], more: boolean) => void
-  // Afterwards, back to the task above: on it, or typing in it.
+  // Afterwards, back to the task it was started from, or the last one added: on it, or typing in it.
   onClose: (then?: 'focus' | 'edit') => void
 }) {
   const { indent, nested, onIndent } = props
@@ -680,9 +681,9 @@ function NewRow(props: {
   )
 }
 
-type Draft = { after: string; indent: number; made: Ordered[]; moves: { id: string; from: number; to: number }[] }
+type Draft = { from: string; above: boolean; indent: number; made: Ordered[]; moves: { id: string; from: number; to: number }[] }
 
-// A list of tasks where a new one can be started below any other.
+// A list of tasks where a new one can be started above or below any other.
 export function TaskRows<T extends Task>(props: {
   list: string
   tasks: T[]
@@ -690,13 +691,14 @@ export function TaskRows<T extends Task>(props: {
   nested?: boolean
   onReorder: (changes: Ordered[]) => void
   onInsert: (items: NewTask[], room: Room) => string[]
-  children: (task: T, handle: ReactNode, onNext: () => void) => ReactNode
+  children: (task: T, handle: ReactNode, onNext: (above: boolean) => void) => ReactNode
 }) {
   const { tasks, nested } = props
   // made: tasks just added this way, and moves: orders just changed to fit them in. Both take
   // a moment to show up in the list, and the next task can be typed before then.
   const [draft, setDraft] = useState<Draft | null>(null)
-  const below = draft ? [...draft.made.map((t) => t.id).reverse(), draft.after] : []
+  const above = draft?.above ? draft.from : undefined
+  const below = draft ? [...draft.made.map((t) => t.id).reverse(), ...(draft.above ? [] : [draft.from])] : []
   // The task to land on, if it was added so recently that it isn't in the list yet.
   const awaited = useRef<{ id: string; from: Element | null } | null>(null)
   useEffect(() => {
@@ -716,29 +718,31 @@ export function TaskRows<T extends Task>(props: {
       order: moves.reduce((order, m) => (m.id === t.id && m.from === order ? m.to : order), t.order),
     })
     const all = [...tasks, ...made.filter((t) => !known.has(t.id))].map(settled).sort(byOrder)
-    const above = below.map((id) => all.findIndex((t) => t.id === id)).find((i) => i >= 0)
-    const room = makeRoom(all, above === undefined ? all.length : spotBelow(all, above).at, items.length)
+    const next = above ? all.findIndex((t) => t.id === above) : -1
+    const last = below.map((id) => all.findIndex((t) => t.id === id)).find((i) => i >= 0)
+    const room = makeRoom(all, next >= 0 ? next : last === undefined ? all.length : spotBelow(all, last).at, items.length)
     const ids = props.onInsert(items, room)
     if (!more || !draft || !ids.length) return setDraft(null)
     const orders = new Map(room.changes.map((c) => [c.id, c.order]))
     const added = items.map((t, i) => ({ id: ids[i]!, order: room.orders[i]!, indent: t.indent }))
-    const next = [...all.map((t) => ({ ...t, order: orders.get(t.id) ?? t.order })), ...added].sort(byOrder)
+    const after = [...all.map((t) => ({ ...t, order: orders.get(t.id) ?? t.order })), ...added].sort(byOrder)
     setDraft({
-      after: draft.after,
+      from: draft.from,
+      above: draft.above,
       made: [...made, ...added],
       moves: [...moves, ...all.flatMap((t) => (orders.has(t.id) ? [{ id: t.id, from: t.order, to: orders.get(t.id)! }] : []))],
-      indent: spotBelow(next, next.indexOf(added.at(-1)!)).indent,
+      indent: next >= 0 ? added.at(-1)!.indent : spotBelow(after, after.indexOf(added.at(-1)!)).indent,
     })
   }
   function close(then?: 'focus' | 'edit') {
     setDraft(null)
     if (!then || !hasMouse()) return
-    const row = below.map((id) => document.querySelector(`[data-id="${id}"]`)).find(Boolean)
+    const row = [...(above ? [above] : []), ...below].map((id) => document.querySelector(`[data-id="${id}"]`)).find(Boolean)
     const text = row?.querySelector<HTMLElement>('.text')
     if (then === 'edit') text?.click()
     else {
       text?.focus()
-      const newest = below[0]!
+      const newest = above ?? below[0]!
       awaited.current = tasks.some((t) => t.id === newest) ? null : { id: newest, from: document.activeElement }
     }
   }
@@ -753,6 +757,7 @@ export function TaskRows<T extends Task>(props: {
       extra={
         draft
           ? {
+              above,
               below,
               row: (
                 <NewRow
@@ -769,12 +774,10 @@ export function TaskRows<T extends Task>(props: {
       }
     >
       {(task, handle) =>
-        props.children(task, handle, () => {
-          const { indent } = spotBelow(
-            tasks,
-            tasks.findIndex((t) => t.id === task.id),
-          )
-          setDraft({ after: task.id, made: [], moves: [], indent: nested ? indent : 0 })
+        props.children(task, handle, (above) => {
+          const at = tasks.findIndex((t) => t.id === task.id)
+          const indent = above ? (task.indent ?? 0) : spotBelow(tasks, at).indent
+          setDraft({ from: task.id, above, made: [], moves: [], indent: nested ? indent : 0 })
         })
       }
     </Sortable>
@@ -791,7 +794,7 @@ export function TaskList<T extends Task>(props: {
   onShift: (tasks: T[], by: 1 | -1) => void
   onEdit: (task: T, text: string) => void
   onFold: (task: T, folded: string[]) => void
-  onDelete: (task: T) => void
+  onDelete: (task: T, done?: boolean) => void // done only changes what it's called
   onMove: (task: T) => void
   onStar: (task: T) => void
 }) {
@@ -811,7 +814,7 @@ export function TaskList<T extends Task>(props: {
           return (
             <Slide
               starred={task.starred}
-              onLeft={() => props.onDelete(task)}
+              onLeft={() => props.onDelete(task, true)}
               onRight={() => props.onMove(task)}
               onKeyDown={rowKeys({
                 indent: task.indent,
@@ -855,7 +858,7 @@ export function TaskList<T extends Task>(props: {
                 <Icon name="move" />
                 <Icon name="more" />
               </button>
-              <DeleteButton label="Delete" text={task.text} onDelete={() => props.onDelete(task)} />
+              <DeleteButton label="Done" text={task.text} onDelete={() => props.onDelete(task, true)} />
             </Slide>
           )
         }}

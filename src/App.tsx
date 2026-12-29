@@ -454,9 +454,9 @@ function Main({ uid }: { uid: string }) {
     const now = findTask(task.id)
     return !!now && JSON.stringify(now) !== JSON.stringify(task)
   }
-  const onDelete = (task: DailyTask | CollectionTask) => {
+  const onDelete = (task: DailyTask | CollectionTask, done = false) => {
     const restore = store.deleteTask(task)
-    show(`Deleted “${task.text}”`, () => (cameBack(task) ? false : restore()))
+    show(`${done ? 'Done with' : 'Deleted'} “${task.text}”`, () => (cameBack(task) ? false : restore()))
   }
 
   const skip = (task: EverydayTask, date: string) =>
@@ -549,7 +549,7 @@ function Main({ uid }: { uid: string }) {
                             <DeleteButton icon="skip" label="Skip for today" text={task.text} onDelete={() => skip(task, day)} />
                           )}
                           <DeleteButton
-                            icon={later ? 'skip' : 'check'}
+                            icon={later ? 'skip' : undefined}
                             asks={later}
                             label={later ? 'Skip for this day' : 'Done for today'}
                             text={task.text}
@@ -1236,8 +1236,9 @@ const SHORTCUTS = [
   ['↑ ↓', 'Previous or next task'],
   ['Enter', 'Edit the task, or just start typing'],
   ['↓, then ← →', 'Choose a suggested day, right after adding a task'],
+  ['Enter, at the start', 'New task above'],
   ['Enter, at the end', 'New task below'],
-  ['Delete', 'Delete the task'],
+  ['Delete', 'Delete the task, or check off a daily one'],
   ['⌥M', 'Move the task'],
   ['⌥S', 'Star the task'],
   ['Tab', 'Indent the task'],

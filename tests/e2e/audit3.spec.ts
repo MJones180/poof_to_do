@@ -36,7 +36,7 @@ test('a change to several tasks survives one of them being deleted elsewhere', a
   await openMove(daily(a), 'Trip.')
   await a.getByRole('dialog').getByRole('button', { name: 'Indent: Trip.' }).click()
   await expect(a.getByRole('dialog').getByRole('button', { name: 'Outdent: Trip.' })).toBeEnabled()
-  await b.getByRole('button', { name: 'Delete: Hotel.' }).evaluate((el) => (el as HTMLElement).click())
+  await b.getByRole('button', { name: 'Done: Hotel.' }).evaluate((el) => (el as HTMLElement).click())
   await expect(texts(b)).toHaveText(['Plan.', 'Trip.', 'Flights.'])
   await synced(b)
   await a.context().setOffline(false)
@@ -108,7 +108,7 @@ test('saving a group again after a deletion elsewhere never undoes a newer chang
   }
   await indent('Trip.')
   await indent('Flights.')
-  await b.getByRole('button', { name: 'Delete: Hotel.' }).evaluate((el) => (el as HTMLElement).click())
+  await b.getByRole('button', { name: 'Done: Hotel.' }).evaluate((el) => (el as HTMLElement).click())
   await expect(texts(b)).toHaveCount(3)
   await synced(b)
   await a.context().setOffline(false)

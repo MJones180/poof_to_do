@@ -137,8 +137,8 @@ export function Sortable<T extends Ordered>(props: {
   onReorder: (changes: Ordered[]) => void
   className: string
   children: (item: T, handle: ReactNode) => ReactNode
-  // An extra row, below the first of these items that's on screen.
-  extra?: { below: string[]; row: ReactNode }
+  // An extra row, above one item, or else below the first of these that's on screen.
+  extra?: { above?: string; below: string[]; row: ReactNode }
 }) {
   const { items, list, extra } = props
   // Holds the dropped position until the saved order comes back from the cache.
@@ -147,7 +147,8 @@ export function Sortable<T extends Ordered>(props: {
   const all = dropped ?? items
   const hidden = hiddenIn(all)
   const shown = all.filter((t) => !hidden.has(t.id))
-  const anchor = extra?.below.find((id) => shown.some((t) => t.id === id))
+  const above = shown.find((t) => t.id === extra?.above)?.id
+  const anchor = above ? undefined : extra?.below.find((id) => shown.some((t) => t.id === id))
   const { active } = useDndContext()
   const at = active ? shown.findIndex((t) => t.id === active.id) : -1
   const carried = at < 0 ? [] : withNested(shown, at).slice(1)
@@ -173,6 +174,7 @@ export function Sortable<T extends Ordered>(props: {
       <ul className={props.className} style={depth(shown)}>
         {/* One flat list, so the extra row stays in place (and keeps the cursor) as tasks arrive around it. */}
         {shown.flatMap((item) => [
+          ...(item.id === above ? [extra!.row] : []),
           <Row
             key={item.id}
             item={item}

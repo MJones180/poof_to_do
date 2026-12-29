@@ -47,7 +47,7 @@ test('a double tap deletes only one task, and each deletion has its own Undo', a
   await add(page, 'one', 'two', 'three', 'four')
   await expect(texts(page)).toHaveCount(4)
   await page.waitForTimeout(400)
-  const box = (await page.getByRole('button', { name: 'Delete: one' }).boundingBox())!
+  const box = (await page.getByRole('button', { name: 'Done: one' }).boundingBox())!
   await page.mouse.dblclick(box.x + 22, box.y + 22, { delay: 20 })
   await page.waitForTimeout(300)
   await expect(texts(page)).toHaveText(['Two.', 'Three.', 'Four.'])
@@ -322,7 +322,7 @@ for (let n = 1; n <= SEEDS; n++) {
       }
       const text = shown[rand(shown.length)]!
       if (roll < 62) {
-        if (!(await press(page, `Delete: ${text}`))) continue
+        if (!(await press(page, `Done: ${text}`))) continue
         if (rand(3) === 0) {
           await expect(texts(page).getByText(text, { exact: true })).toHaveCount(0)
           await page

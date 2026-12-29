@@ -804,7 +804,7 @@ test('up and down step through tasks, and Enter edits', async ({ page, isMobile 
   // Deleting from the keyboard keeps your place.
   await press('ArrowUp')
   await on('One more.')
-  await page.getByRole('button', { name: 'Delete: one more.' }).focus()
+  await page.getByRole('button', { name: 'Done: one more.' }).focus()
   await press('Enter')
   await expect(texts(page)).toHaveText(['See www.example.com.', 'Three!'])
   await press('ArrowDown')

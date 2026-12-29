@@ -216,9 +216,8 @@ main, .page { animation: arrive .4s var(--ease); }
 [data-swipe] > .swipes { background: var(--surface); transition: none; }
 .everyday [data-swipe] > .swipes { background: var(--tint); }
 [data-swipe]::after { position: absolute; z-index: -1; inset: 0; display: flex; align-items: center; padding: 0 22px; font: 700 16px/1 var(--heading); color: var(--link); }
-[data-swipe=left]::after { content: "Delete"; justify-content: flex-end; }
+[data-swipe=left]::after { content: "Done"; justify-content: flex-end; }
 [data-swipe=right]::after { content: "Move"; }
-.everyday [data-swipe=left]::after { content: "Done"; }
 .everyday[data-later] [data-swipe=left]::after, .everyday [data-swipe=right]::after { content: "Skip"; }
 [data-swipe] { isolation: isolate; }
 [data-ready] { background: var(--accent); }
@@ -341,6 +340,9 @@ button.text { border: 0; padding-inline: 0; background: none; text-align: left; 
 @media (hover: hover) {
   .slide { border-radius: 24px; transition: background-color .15s; }
   .slide:hover { background: var(--point); }
+  /* Keeps the last button off the rounded end, in one column with the button in the box for adding. */
+  .tasks:not(.repeating) .slide { padding-right: 16px; }
+  .everyday .tasks .slide { padding-right: 6px; }
   /* The shadow is padding that doesn't move the words around it. */
   .text a:hover, .starred > .text a:hover { background: var(--hover); box-shadow: 0 0 0 2px var(--hover); color: var(--on-hover); text-decoration-color: transparent; }
   .link:hover { background: var(--hover); color: var(--on-hover); }

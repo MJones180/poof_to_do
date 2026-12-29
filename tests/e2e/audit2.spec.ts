@@ -142,7 +142,7 @@ test('clearing a long list never buries the page in Undo messages', async ({ pag
   // Using one brings the next one back into reach.
   await page.getByRole('button', { name: 'Undo' }).last().click()
   await expect(texts(page)).toHaveText(['Five.', 'Six.'])
-  await expect(page.getByText('Deleted “Two.”')).toBeVisible()
+  await expect(page.getByText('Done with “Two.”')).toBeVisible()
 })
 
 test('calendars start on Monday, like the week boxes, and a made-up date opens today', async ({ page }) => {

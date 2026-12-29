@@ -1,5 +1,6 @@
-import { expect } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
 import {
+  add,
   addEveryday,
   closeSheet,
   del,
@@ -9,9 +10,11 @@ import {
   jump,
   openSchedule,
   server,
+  signIn,
   swipe,
   synced,
   test,
+  texts,
 } from './helpers'
 
 test('a daily task can be done a number of times a week', async ({ browser, contextOptions, isMobile }) => {
@@ -84,4 +87,28 @@ test('a daily task can be done a number of times a week', async ({ browser, cont
   await expect(everyday(b).locator('.text')).toHaveText(['Water.'])
   await jump(a, monday(7))
   await left(3)
+})
+
+test('a task is checked off, with its button clear of the edge', async ({ page, isMobile }) => {
+  await signIn(page)
+  await add(page, 'errand', 'letter')
+  await addEveryday(page, 'water')
+  const button = page.getByRole('button', { name: 'Done: Errand.' })
+  await expect(button.locator('.icon-check')).toHaveCount(1)
+  if (!isMobile) {
+    const right = async (at: Locator) => {
+      const box = (await at.boundingBox())!
+      return box.x + box.width
+    }
+    for (const at of [button, page.getByRole('button', { name: 'Done for today: Water.' })]) {
+      await at.hover()
+      const row = page.locator('main .row', { has: page.locator('.slide:hover') })
+      expect((await right(row)) - (await right(at))).toBeGreaterThanOrEqual(6)
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `test-results/shots/checked-${at === button ? 'task' : 'daily'}.png` })
+    }
+  }
+  await del(page, 'Errand.')
+  await expect(texts(page)).toHaveText(['Letter.'])
+  await expect(page.locator('.toast').last()).toContainText('Done with “Errand.”')
 })

@@ -29,10 +29,10 @@ Tasks can only be created, moved, or deleted. There is no "complete" action: no 
 - Confirm before deleting an entire collection.
 
 ### Creating, moving, and deleting
-- Create: type, press Enter, and keep typing the next one.
+- Create: type, press Enter, and keep typing the next one. While editing a task, Enter at its start or end starts a new one right above or below it.
 - Move: drag to reorder within a list. A "Move to" option sends a task to another day or collection, or from a collection to a day.
 - Everyday tasks can only be reordered within their own section.
-- Delete: one tap or click, and the task disappears immediately. Show a small "Undo" option for about 5 seconds.
+- Delete: a checkmark on the task. One tap or click, and the task disappears immediately. Show a small "Undo" option for about 5 seconds.
 
 ## Branding
 Match my personal website, https://mjones.page. My GitHub profile is https://github.com/MJones180.
