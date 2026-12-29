@@ -27,7 +27,7 @@ test('on a phone, the button beside a task moves, indents and deletes it', async
   await expect(texts(page)).toHaveText(['Three.'])
   await page.getByRole('button', { name: 'Undo' }).last().tap()
   await expect(texts(page)).toHaveText(['One.', 'Three.'])
-  await everyday(page).getByRole('button', { name: 'Delete for this day: Water.' }).tap()
+  await everyday(page).getByRole('button', { name: 'Done for today: Water.' }).tap()
   await expect(everyday(page).locator('.text')).toHaveCount(0)
 })
 

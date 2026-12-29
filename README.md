@@ -1,6 +1,6 @@
 # Poof
 
-A to-do app for a few people, each with their own private list. Tasks are created, edited, moved, or deleted. Nothing is ever "completed".
+A to-do app for a few people, each with their own private list. Tasks are created, edited, moved, or deleted. Nothing is ever "completed", though a daily task can count down a number of times a week.
 
 Live at https://poof.mjones.page, on Firebase Hosting. Pushing here doesn't update it: run `npm run deploy` too.
 

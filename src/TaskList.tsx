@@ -29,7 +29,7 @@ import {
   type Room,
   type Task,
 } from './logic'
-import { Icon, isDoubleTap, poof } from './ui'
+import { Icon, isDoubleTap, poof, type IconName } from './ui'
 
 const SWIPE = 72
 
@@ -273,12 +273,14 @@ function Words({
   tucked,
   focused,
   locked,
+  note,
   onEdit,
 }: {
   text: string
   tucked?: number
   focused: boolean
   locked?: boolean
+  note?: string
   onEdit: (typed?: string) => void
 }) {
   const box = useRef<HTMLElement>(null)
@@ -297,7 +299,7 @@ function Words({
   // Still reachable with the arrow keys, and its links still open.
   if (locked) {
     return (
-      <span className="text fixed" tabIndex={-1}>
+      <span className="text fixed" tabIndex={-1} data-note={note}>
         {parts.map((p, i) =>
           p.href ? (
             <a key={i} href={p.href} target="_blank" rel="noreferrer" title={p.href}>
@@ -361,6 +363,7 @@ export function TaskText(props: {
   onDelete?: () => void
   asks?: boolean // deleting asks first
   tucked?: number
+  note?: string // a few words after a task that can't be edited here
 }) {
   const { text, onSave, onShift, onNext, onDelete } = props
   const [draft, setDraft] = useState<string | null>(null)
@@ -409,7 +412,7 @@ export function TaskText(props: {
     setDraft(words)
   }
   if (draft === null) {
-    return <Words text={text} tucked={props.tucked} focused={stay} locked={!onSave} onEdit={start} />
+    return <Words text={text} tucked={props.tucked} focused={stay} locked={!onSave} note={props.note} onEdit={start} />
   }
   function save() {
     commit()
@@ -502,7 +505,7 @@ export function TaskText(props: {
   )
 }
 
-export function DeleteButton(props: { label: string; text: string; asks?: boolean; onDelete: () => void }) {
+export function DeleteButton(props: { label: string; text: string; icon?: IconName; asks?: boolean; onDelete: () => void }) {
   const { label, text, onDelete } = props
   return (
     <button
@@ -516,7 +519,7 @@ export function DeleteButton(props: { label: string; text: string; asks?: boolea
         onDelete()
       }}
     >
-      <Icon name="close" />
+      <Icon name={props.icon ?? 'close'} />
     </button>
   )
 }

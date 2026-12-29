@@ -12,11 +12,13 @@ export type Repeat = {
   days?: number[] // weekdays, 0 = Sunday
   start?: string // first and last date it shows up
   end?: string
+  times?: number // how many of those days a week are enough. Missing means all of them.
 }
 export type EverydayTask = Task & Repeat & { categoryId?: string }
 // A heading that daily tasks can sit under. It lives on its own, whatever happens to them.
 export type Category = Ordered & { name: string }
-export type Dismissal = { id: string; everydayTaskId: string; date: string }
+// Gone from one day. Done is only noted for tasks with a number of times a week, to count them.
+export type Dismissal = { id: string; everydayTaskId: string; date: string; done?: boolean }
 export type Collection = Ordered & { name: string; collapsed?: boolean }
 export type CollectionTask = Task & { collectionId: string }
 
@@ -96,7 +98,31 @@ export function dailyFor(tasks: DailyTask[], day: string, today: string): DailyT
 
 export function everydayFor(tasks: EverydayTask[], dismissals: Dismissal[], day: string): EverydayTask[] {
   const gone = new Set(dismissals.filter((d) => d.date === day).map((d) => d.everydayTaskId))
-  return tasks.filter((t) => !gone.has(t.id) && occursOn(t, day)).sort(byOrder)
+  return scheduledFor(tasks, dismissals, day).filter((t) => !gone.has(t.id))
+}
+
+// What a day started out with, before anything was cleared from it. A task that was already
+// done often enough on the other days of that week isn't part of it.
+export function scheduledFor(tasks: EverydayTask[], dismissals: Dismissal[], day: string): EverydayTask[] {
+  const others = dismissals.filter((d) => d.date !== day)
+  return tasks.filter((t) => occursOn(t, day) && timesLeft(t, others, day) !== 0).sort(byOrder)
+}
+
+// How many times a week, or undefined when it's simply every day it's scheduled for.
+export function timesOf(task: Repeat): number | undefined {
+  return task.times && task.times < daysOf(task).length ? task.times : undefined
+}
+
+// How many times are left in the week of a day. Counted from the days it was done, never stored
+// as a number, so two devices marking the same day still count once.
+export function timesLeft(task: EverydayTask, dismissals: Dismissal[], day: string): number | undefined {
+  const times = timesOf(task)
+  if (!times) return undefined
+  const week = weekOf(day)
+  const done = new Set(
+    dismissals.filter((d) => d.done && d.everydayTaskId === task.id && week.includes(d.date)).map((d) => d.date),
+  )
+  return Math.max(0, times - done.size)
 }
 
 // Tasks under each category, in order. The first group holds those without one, which
@@ -130,10 +156,15 @@ export function shortDate(day: string, year = true): string {
   return parseKey(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) })
 }
 
+export const describeTimes = (times: number) =>
+  times === 1 ? 'Once a week' : times === 2 ? 'Twice a week' : `${times} times a week`
+
 // Words for a schedule, such as "Mon-Fri, Dec 23 to Dec 30".
 export function describeRepeat(task: Repeat): string {
   const { start, end } = task
-  const days = describeDays(daysOf(task))
+  const times = timesOf(task)
+  const each = describeDays(daysOf(task))
+  const days = !times ? each : task.days && task.days.length < 7 ? `${describeTimes(times)}, ${each}` : describeTimes(times)
   if (!start || !end) return days
   const years = start.slice(0, 4) !== end.slice(0, 4)
   if (start === end && occursOn(task, start)) return `${shortDate(start, false)} only`
@@ -163,10 +194,12 @@ export function weekOf(day: string): string[] {
 }
 
 // A day of slack, so a device in a later time zone can't undo a dismissal
-// that still counts as "today" on another device.
+// that still counts as "today" on another device. Days something was done are kept
+// until their week is over, because they are what's counted.
 export function staleDismissals(dismissals: Dismissal[], today: string): Dismissal[] {
   const yesterday = addDays(today, -1)
-  return dismissals.filter((d) => d.date < yesterday)
+  const monday = weekOf(yesterday)[0]!
+  return dismissals.filter((d) => d.date < (d.done ? monday : yesterday))
 }
 
 // Creation time, but always after everything already in the list.

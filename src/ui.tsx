@@ -6,6 +6,8 @@ const PATHS = {
   left: 'M15 5l-7 7 7 7',
   right: 'M9 5l7 7-7 7',
   close: 'M6 6l12 12M18 6L6 18',
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  skip: 'M6 5.5l9 6.5-9 6.5zM18.5 5.5v13',
   move: 'M4 12h15M13 6l6 6-6 6',
   fold: 'M6 9l6 6 6-6',
   cog: 'M10.3 5.6L10.6 2.9L13.4 2.9L13.7 5.6L15.3 6.3L17.4 4.6L19.4 6.6L17.7 8.7L18.4 10.3L21.1 10.6L21.1 13.4L18.4 13.7L17.7 15.3L19.4 17.4L17.4 19.4L15.3 17.7L13.7 18.4L13.4 21.1L10.6 21.1L10.3 18.4L8.7 17.7L6.6 19.4L4.6 17.4L6.3 15.3L5.6 13.7L2.9 13.4L2.9 10.6L5.6 10.3L6.3 8.7L4.6 6.6L6.6 4.6L8.7 6.3zM12 9.2a2.8 2.8 0 100 5.6 2.8 2.8 0 000-5.6z',
@@ -28,7 +30,9 @@ const PATHS = {
   grip: 'M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01',
 }
 
-export function Icon({ name }: { name: keyof typeof PATHS }) {
+export type IconName = keyof typeof PATHS
+
+export function Icon({ name }: { name: IconName }) {
   return (
     <svg className={`icon icon-${name}`} viewBox="0 0 24 24" aria-hidden="true">
       <path d={PATHS[name]} />

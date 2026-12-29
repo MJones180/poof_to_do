@@ -23,6 +23,8 @@ import {
   nextOrder,
   reorder,
   staleDismissals,
+  scheduledFor,
+  timesLeft,
   byOrder,
   makeRoom,
   spotBelow,
@@ -145,6 +147,32 @@ describe('everyday tasks', () => {
   })
 })
 
+describe('a number of times a week', () => {
+  const gym: EverydayTask = { id: 'g', text: 'gym', order: 1, times: 3 }
+  const off = (date: string, done = true) => ({ id: `${date}_g`, everydayTaskId: 'g', date, ...(done && { done }) })
+  // 2026-12-28 is a Monday.
+  const two = [off('2026-12-28'), off('2026-12-29', false), off('2026-12-30')]
+  it('counts the days it was done, not the ones skipped', () => {
+    expect(timesLeft(gym, two, '2026-12-31')).toBe(1)
+    expect(timesLeft({ ...gym, times: undefined }, two, '2026-12-31')).toBeUndefined()
+    expect(everydayFor([gym], two, '2026-12-29')).toHaveLength(0)
+    expect(everydayFor([gym], two, '2026-12-31')).toHaveLength(1)
+  })
+  it('is gone for the rest of the week once done often enough, and back in full on Monday', () => {
+    const three = [...two, off('2027-01-01')]
+    expect(scheduledFor([gym], three, '2027-01-01')).toHaveLength(1) // so that day can still be reset
+    expect(everydayFor([gym], three, '2027-01-01')).toHaveLength(0)
+    expect(scheduledFor([gym], three, '2027-01-02')).toHaveLength(0)
+    expect(everydayFor([gym], three, '2027-01-04')).toHaveLength(1)
+    expect(timesLeft(gym, three, '2027-01-04')).toBe(3)
+  })
+  it('keeps what it counts until the week is over', () => {
+    expect(staleDismissals(two, '2027-01-03').map((d) => d.date)).toEqual(['2026-12-29'])
+    expect(staleDismissals(two, '2027-01-04').map((d) => d.date)).toEqual(['2026-12-29'])
+    expect(staleDismissals(two, '2027-01-05')).toHaveLength(3)
+  })
+})
+
 describe('ordering', () => {
   const apply = (list: { id: string; order: number }[], from: number, to: number) => {
     const changes = new Map(reorder(list, from, to).map((c) => [c.id, c.order]))
@@ -220,6 +248,10 @@ describe('repeating', () => {
       [{ days: [5, 1] }, 'Mon, Fri'],
       [{ days: [0, 1] }, 'Mon, Sun'],
       [{ days: [3] }, 'Wed'],
+      [{ times: 1 }, 'Once a week'],
+      [{ times: 2, days: [1, 2, 3, 4, 5] }, 'Twice a week, Mon-Fri'],
+      [{ times: 3, start: '2026-12-01', end: '2026-12-23' }, '3 times a week, Dec 1 to Dec 23'],
+      [{ times: 3, days: [1, 3, 5] }, 'Mon, Wed, Fri'],
       [{ days: [1, 2, 3, 4, 5], start: '2026-12-01', end: '2026-12-23' }, 'Mon-Fri, Dec 1 to Dec 23'],
       [{ start: '2026-12-23', end: '2027-01-05' }, 'Every day, Dec 23, 2026 to Jan 5, 2027'],
     ]

@@ -3,7 +3,7 @@
 Build a to-do app for one user (me). It must work on my phone and computer, sync between them, and work fully offline. I don't care about the development process, so make sensible technical choices yourself. When I need to do something, give me exact click-by-click steps.
 
 ## Core rule
-Tasks can only be created, moved, or deleted. There is no "complete" action: no checkboxes, strikethrough, completed state, history, or archive. When I finish a task, I delete it and it disappears.
+Tasks can only be created, moved, or deleted. There is no "complete" action: no checkboxes, strikethrough, completed state, history, or archive. The one exception is an everyday task with a number of times a week, which counts the days it was done until that week is over. When I finish a task, I delete it and it disappears.
 
 ## Features
 
@@ -17,6 +17,8 @@ Tasks can only be created, moved, or deleted. There is no "complete" action: no 
 - A task added there appears on today and every future day.
 - Deleting it removes it for that day only. It is back the next day.
 - Everyday tasks do not roll over. If I leave one undeleted, it still appears only once the next day.
+- An everyday task can be set to a number of times a week, such as 3. It shows how many are left. A checkmark counts one, skipping only hides it for that day, and once none are left it is gone until Monday. Missed ones don't carry over.
+- On today, a checkmark clears an everyday task. On later days it can only be skipped.
 - Provide a separate, clearly labeled "Remove from every day" action to delete it permanently.
 
 ### Collections
@@ -56,8 +58,8 @@ Match my personal website, https://mjones.page. My GitHub profile is https://git
 ## Suggested data model
 All data lives under `users/{uid}/`:
 - `dailyTasks`: text, date (`YYYY-MM-DD`), order
-- `everydayTasks`: text, order
-- `everydayDismissals`: everydayTaskId, date. Use `{date}_{everydayTaskId}` as the document ID.
+- `everydayTasks`: text, order, times (a week, optional)
+- `everydayDismissals`: everydayTaskId, date, done (only when it counts towards a number of times a week). Use `{date}_{everydayTaskId}` as the document ID.
 - `collections`: name, order
 - `collectionTasks`: collectionId, text, order
 
@@ -67,7 +69,7 @@ All data lives under `users/{uid}/`:
 - Handle rollover at display time: today's list shows every daily task dated today or earlier. Do not copy tasks or rewrite their dates at rollover, because two devices doing that could create duplicates or conflicts.
 - Sort by `order` only. Default it to creation time, and use an in-between value when a task is dragged. Rolled-over tasks keep their `order`.
 - Moving a task between a day and a collection must be a single batched write, so it is never lost or duplicated.
-- Never automatically delete a task. Only clean up everyday dismissals older than today.
+- Never automatically delete a task. Only clean up everyday dismissals older than today, and ones that count towards a week once it is over.
 - Update the screen immediately. Don't wait for Firestore writes to be confirmed, because those promises don't resolve while offline.
 - Show a subtle indicator when offline or when changes are waiting to sync.
 - Security rules must allow only my user ID to read or write, and deny everything else.

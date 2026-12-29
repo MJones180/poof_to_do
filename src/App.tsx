@@ -25,6 +25,10 @@ import {
   describeRepeat,
   dayName,
   daysOf,
+  describeTimes,
+  scheduledFor,
+  timesLeft,
+  timesOf,
   everydayFor,
   groupDaily,
   hasWords,
@@ -456,11 +460,17 @@ function Main({ uid }: { uid: string }) {
   }
 
   const skip = (task: EverydayTask, date: string) =>
-    show(`Deleted “${task.text}” for this day`, store.dismissEveryday(task.id, date))
-  // Clearing a later day is more likely a slip, so it asks first.
+    show(`Skipped “${task.text}” for ${date === today ? 'today' : 'this day'}`, store.dismissEveryday(task.id, date))
+  // Tasks with a number of times a week also count this one.
+  function finish(task: EverydayTask) {
+    const left = timesLeft(task, data.everydayDismissals, day)
+    const rest = left === undefined ? 'for today' : left > 1 ? `for today, ${left - 1} left this week` : 'for this week'
+    show(`Done with “${task.text}” ${rest}`, store.dismissEveryday(task.id, day, left !== undefined))
+  }
+  // A later day can't be done yet, only skipped. That is more likely a slip, so it asks first.
   const later = day > today
-  const dismiss = (task: EverydayTask) => (later ? setOpen({ sheet: 'skip-daily', task, date: day }) : skip(task, day))
-  const scheduled = everydayFor(data.everydayTasks, [], day)
+  const dismiss = (task: EverydayTask) => (later ? setOpen({ sheet: 'skip-daily', task, date: day }) : finish(task))
+  const scheduled = scheduledFor(data.everydayTasks, data.everydayDismissals, day)
   const cleared = data.everydayDismissals.filter((d) => d.date === day && scheduled.some((t) => t.id === d.everydayTaskId))
 
   // Goes away by itself once the task is moved or deleted.
@@ -486,7 +496,7 @@ function Main({ uid }: { uid: string }) {
   }
   const dayCard = (
     <DropCard list={`day:${day}`}>
-      <section className="everyday" aria-label="Daily">
+      <section className="everyday" aria-label="Daily" data-later={later || undefined}>
         <div className="everyday-head">
           <h2>Daily</h2>
           <div className="chips">
@@ -522,19 +532,33 @@ function Main({ uid }: { uid: string }) {
                   </h3>
                 )}
                 <ul className="tasks" style={depth(left)}>
-                  {left.map((task) => (
-                    <li className="row" key={task.id} style={level(task)}>
-                      <Slide
-                        asks={later}
-                        starred={task.starred}
-                        onLeft={() => dismiss(task)}
-                        onKeyDown={rowKeys({ asks: later, onDelete: () => dismiss(task) })}
-                      >
-                        <TaskText text={task.text} />
-                        <DeleteButton asks={later} label="Delete for this day" text={task.text} onDelete={() => dismiss(task)} />
-                      </Slide>
-                    </li>
-                  ))}
+                  {left.map((task) => {
+                    const times = timesLeft(task, data.everydayDismissals, day)
+                    const skippable = times !== undefined && !later
+                    return (
+                      <li className="row" key={task.id} style={level(task)}>
+                        <Slide
+                          asks={later}
+                          starred={task.starred}
+                          onLeft={() => dismiss(task)}
+                          onRight={skippable ? () => skip(task, day) : undefined}
+                          onKeyDown={rowKeys({ asks: later, onDelete: () => dismiss(task) })}
+                        >
+                          <TaskText text={task.text} note={times === undefined ? undefined : `${times} left`} />
+                          {skippable && (
+                            <DeleteButton icon="skip" label="Skip for today" text={task.text} onDelete={() => skip(task, day)} />
+                          )}
+                          <DeleteButton
+                            icon={later ? 'skip' : 'check'}
+                            asks={later}
+                            label={later ? 'Skip for this day' : 'Done for today'}
+                            text={task.text}
+                            onDelete={() => dismiss(task)}
+                          />
+                        </Slide>
+                      </li>
+                    )
+                  })}
                 </ul>
               </div>
             )
@@ -1080,7 +1104,7 @@ function Main({ uid }: { uid: string }) {
         </Sheet>
       )}
       {open?.sheet === 'skip-daily' && (
-        <Sheet title="Delete for this day?" onClose={close}>
+        <Sheet title="Skip for this day?" onClose={close}>
           <p className="sheet-text">
             “{open.task.text}” will be gone from {dayLabel(open.date, today).replace('Tom', 'tom')} only.
           </p>
@@ -1093,7 +1117,7 @@ function Main({ uid }: { uid: string }) {
                 close()
               }}
             >
-              Delete task
+              Skip task
             </button>
             <button className="button quiet" type="button" onClick={close}>
               Keep it
@@ -1389,6 +1413,22 @@ function Schedule(props: {
               </button>
             ))}
           </span>
+          {days.length > 1 && (
+            <div className="range">
+              <select
+                aria-label={`How often: ${text}`}
+                value={timesOf(task) ?? ''}
+                onChange={(e) => onChange({ times: Number(e.target.value) || undefined })}
+              >
+                <option value="">{days.length === 7 ? 'Every day' : 'All of these days'}</option>
+                {days.slice(1).map((_, i) => (
+                  <option key={i} value={i + 1}>
+                    {describeTimes(i + 1)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="range">
             <select
               aria-label={`How long: ${text}`}

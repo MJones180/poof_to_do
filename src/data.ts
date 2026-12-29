@@ -349,9 +349,9 @@ export function removeEveryday({ id, ...fields }: EverydayTask) {
   return () => send(setDoc(ref('everydayTasks', id), locked(fields)))
 }
 
-export function dismissEveryday(everydayTaskId: string, date: string) {
+export function dismissEveryday(everydayTaskId: string, date: string, done = false) {
   const target = ref('everydayDismissals', `${date}_${everydayTaskId}`)
-  send(setDoc(target, { everydayTaskId, date }))
+  send(setDoc(target, { everydayTaskId, date, ...(done && { done }) }))
   return () => send(deleteDoc(target))
 }
 

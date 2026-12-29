@@ -94,7 +94,7 @@ test('rollover: once each, on both devices, after days away', async ({ browser, 
   await add(a, 'stay', 'finish')
   await addEveryday(a, 'water', 'stretch')
   await del(a, 'finish')
-  await del(a, 'water', 'Delete for this day')
+  await del(a, 'water', 'Done for today')
   await expect(everyday(a).locator('.text'), 'on the device that deleted it').toHaveText(['Stretch.'])
   await expect(everyday(b).locator('.text'), 'on the other device').toHaveText(['Stretch.'])
   for (const days of [1, 5]) {
@@ -544,7 +544,7 @@ test('says when everything is finished', async ({ page }) => {
   await addEveryday(page, 'water')
   await expect(tasksDone).toHaveCount(0)
   await expect(dailyDone).toHaveCount(0)
-  await del(page, 'water', 'Delete for this day')
+  await del(page, 'water', 'Done for today')
   await expect(dailyDone).toBeVisible()
   await expect(tasksDone).toHaveCount(0)
   await del(page, 'one')
@@ -558,7 +558,7 @@ test('says when everything is finished', async ({ page }) => {
   await expect(texts(page)).toHaveCount(0)
   await expect(everyday(page).locator('.text')).toHaveText(['Stretch.'])
   await expect(dailyDone.or(tasksDone)).toHaveCount(0)
-  await del(page, 'stretch', 'Delete for this day')
+  await del(page, 'stretch', 'Done for today')
   await expect(dailyDone).toBeVisible()
   await expect(tasksDone).toBeVisible()
   // Tomorrow is a fresh start: the everyday task is back, and an empty list isn't "finished".
@@ -575,18 +575,18 @@ test('clearing a daily task from a later day asks first, and a day can be reset'
 }) => {
   const [a, b] = await Promise.all([device(browser, contextOptions), device(browser, contextOptions)])
   const daily = everyday(a).locator('.text')
-  const ask = a.getByRole('dialog', { name: 'Delete for this day?' })
+  const ask = a.getByRole('dialog', { name: 'Skip for this day?' })
   const reset = a.getByRole('button', { name: 'Reset daily tasks for this day' })
   await add(a, 'errand')
   await addEveryday(a, 'water', 'stretch')
   await expect(reset).toHaveCount(0)
 
   // Today: straight away, as before. Reset brings back only the daily ones.
-  await del(a, 'water', 'Delete for this day')
+  await del(a, 'water', 'Done for today')
   await expect(ask).toHaveCount(0)
   await expect(daily).toHaveText(['Stretch.'])
   await a.waitForTimeout(500) // or it counts as a double click
-  await del(a, 'stretch', 'Delete for this day')
+  await del(a, 'stretch', 'Done for today')
   await del(a, 'errand')
   await expect(everyday(b).getByText('All daily tasks finished')).toBeVisible()
   await a.waitForTimeout(400)
@@ -604,7 +604,7 @@ test('clearing a daily task from a later day asks first, and a day can be reset'
   await expect(daily).toHaveText(['Water.', 'Stretch.'])
   await expect(reset).toHaveCount(0)
   for (const no of ['Keep it', 'Close']) {
-    await del(a, 'water', 'Delete for this day')
+    await del(a, 'water', 'Skip for this day')
     await expect(ask).toContainText('from tomorrow only')
     await a.waitForTimeout(400)
     await a.screenshot({ path: `test-results/shots/${test.info().project.name}-ask.png` })
@@ -612,12 +612,12 @@ test('clearing a daily task from a later day asks first, and a day can be reset'
     await expect(a.locator('dialog')).toHaveCount(0) // fully closed, not just hidden
     await expect(daily).toHaveText(['Water.', 'Stretch.'])
   }
-  if (isMobile) await del(a, 'water', 'Delete for this day')
+  if (isMobile) await del(a, 'water', 'Skip for this day')
   else {
     await daily.first().focus()
     await a.keyboard.press('Delete')
   }
-  await ask.getByRole('button', { name: 'Delete task' }).click()
+  await ask.getByRole('button', { name: 'Skip task' }).click()
   await expect(daily).toHaveText(['Stretch.'])
   await synced(a)
   expect(await server('everydayTasks')).toHaveLength(2)

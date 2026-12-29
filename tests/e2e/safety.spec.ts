@@ -375,7 +375,7 @@ for (let n = 1; n <= SEEDS; n++) {
         await page.evaluate(() => {
           location.hash = '#/'
         })
-        await press(page, 'Delete for this day: Water.')
+        await press(page, 'Done for today: Water.')
         log.push(`${who} dismissed water`)
         await editEveryday(page)
         const weekday = ['Monday', 'Thursday', 'Sunday'][rand(3)]!

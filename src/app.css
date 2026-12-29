@@ -218,6 +218,8 @@ main, .page { animation: arrive .4s var(--ease); }
 [data-swipe]::after { position: absolute; z-index: -1; inset: 0; display: flex; align-items: center; padding: 0 22px; font: 700 16px/1 var(--heading); color: var(--link); }
 [data-swipe=left]::after { content: "Delete"; justify-content: flex-end; }
 [data-swipe=right]::after { content: "Move"; }
+.everyday [data-swipe=left]::after { content: "Done"; }
+.everyday[data-later] [data-swipe=left]::after, .everyday [data-swipe=right]::after { content: "Skip"; }
 [data-swipe] { isolation: isolate; }
 [data-ready] { background: var(--accent); }
 [data-ready]::after { color: var(--on-accent); }
@@ -227,6 +229,7 @@ main, .page { animation: arrive .4s var(--ease); }
 .fold { flex: none; display: grid; place-items: center; width: 28px; height: 36px; margin-left: -4px; margin-right: 4px; padding: 0; border: 0; border-radius: 18px; background: none; color: var(--link); }
 .fold .icon { width: 18px; height: 18px; transition: transform .2s; }
 .text[data-tucked]::after { content: attr(data-tucked) / ""; display: inline-block; margin-left: 10px; padding: 4px 9px; border-radius: 12px; background: var(--tint); color: var(--link); font: 700 14px/1 var(--heading); }
+.text[data-note]::after { content: attr(data-note); display: inline-block; margin-left: 10px; padding: 4px 9px; border-radius: 12px; background: var(--surface); color: var(--link); font: 700 14px/1 var(--heading); white-space: nowrap; }
 .fold[aria-expanded=false] .icon { transform: rotate(-90deg); }
 .text a { border-radius: 4px; text-decoration: underline; text-underline-offset: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; transition: background-color .2s, box-shadow .2s, color .2s; }
 .tasks:not(:empty) { margin-bottom: 16px; }
