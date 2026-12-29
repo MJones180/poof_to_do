@@ -9,6 +9,8 @@ body {
   overflow-x: clip;
   background: var(--bg);
   color: var(--text);
+  /* Otherwise Safari may draw the typing cursor in the Mac's accent color. */
+  caret-color: var(--text);
   font: 18px/1.6 var(--body);
   -webkit-tap-highlight-color: transparent;
 }
